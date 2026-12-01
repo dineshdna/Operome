@@ -3,59 +3,93 @@ import Charts
 
 struct CaseRowView: View {
     let item: SurgicalCaseDTO
+    var showLeadingAccentBar: Bool = true
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
+            if showLeadingAccentBar {
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(item.specialty.tint)
+                    .frame(width: 3.5)
+                    .padding(.vertical, 2)
+            }
+
             ZStack {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(item.specialty.tint.opacity(0.18))
-                    .frame(width: 40, height: 40)
+                    .fill(item.specialty.tint.opacity(0.16))
+                    .frame(width: 38, height: 38)
                 Image(systemName: item.specialty.symbol)
-                    .font(.title3.weight(.semibold))
-                    .imageScale(.small)
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(item.specialty.tint)
                     .symbolRenderingMode(.hierarchical)
             }
 
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(item.displayTitle)
                         .font(.headline)
                         .lineLimit(1)
-                    Spacer()
+                    Spacer(minLength: 4)
+                    if item.hasComplicationFlag {
+                        Circle()
+                            .fill(OperomeTheme.danger)
+                            .frame(width: 7, height: 7)
+                            .accessibilityLabel("Has complication")
+                    }
                     if item.isStarred {
                         Image(systemName: "star.fill")
                             .foregroundStyle(.yellow)
                             .font(.caption)
                     }
+                    Text(DateFormatting.dayMonth.string(from: item.date))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
                 }
 
-                Text(item.diagnosis.isEmpty ? "No diagnosis" : item.diagnosis)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-
-                HStack(spacing: 8) {
-                    Text(DateFormatting.dayMonth.string(from: item.date))
+                HStack(spacing: 6) {
+                    Text(item.diagnosis.isEmpty ? "No diagnosis" : item.diagnosis)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                     if !item.consultantName.isEmpty {
                         Text("·")
+                            .foregroundStyle(.tertiary)
                         Text(item.consultantName)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
                 }
-                .font(.caption)
-                .foregroundStyle(.tertiary)
 
                 HStack(spacing: 8) {
                     RoleBadge(role: item.role)
-                    UrgencyBadge(urgency: item.urgency)
+                    if item.urgency == .emergency {
+                        UrgencyBadge(urgency: item.urgency)
+                    }
                     Text(DateFormatting.duration(minutes: item.durationMinutes))
-                        .font(.caption2.weight(.semibold))
+                        .font(.caption2.weight(.semibold).monospacedDigit())
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+
+                    if item.attachmentCount > 0 {
+                        HStack(spacing: 4) {
+                            if let thumb = AttachmentStorageService.primaryThumbnail(for: item.id) {
+                                Image(uiImage: thumb)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 16, height: 16)
+                                    .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                            }
+                            Label("\(item.attachmentCount)", systemImage: "photo")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(OperomeTheme.secondaryAccent)
+                        }
+                    }
+                    Spacer(minLength: 0)
                 }
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 3)
     }
 }
 
@@ -68,14 +102,55 @@ struct StatPill: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(value)
                 .font(.system(.subheadline, design: .rounded).weight(.bold))
+                .monospacedDigit()
+                .contentTransition(.numericText())
                 .foregroundStyle(tint)
             Text(title)
                 .font(OperomeTheme.captionLabel)
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
+
+private struct ChartSelectionPill: View {
+    let label: String
+    let valueText: String
+    var actionTitle: String? = nil
+    var onAction: (() -> Void)? = nil
+    var onClear: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(label)
+                .font(.caption.weight(.bold))
+            Text("·")
+                .foregroundStyle(.secondary)
+            Text(valueText)
+                .font(.caption.weight(.semibold).monospacedDigit())
+                .foregroundStyle(OperomeTheme.accent)
+            Spacer(minLength: 4)
+            if let actionTitle, let onAction {
+                Button(actionTitle, action: onAction)
+                    .font(.caption2.weight(.bold))
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.mini)
+                    .tint(OperomeTheme.accent)
+            }
+            Button(action: onClear) {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(.thinMaterial, in: Capsule())
+        .transition(.opacity.combined(with: .move(edge: .top)))
     }
 }
 
@@ -85,8 +160,37 @@ struct MonthlyVolumeChart: View {
 
     @State private var selectedLabel: String?
 
+    private var selectedPoint: ChartPoint? {
+        guard let selectedLabel else { return nil }
+        return points.first { $0.label == selectedLabel }
+    }
+
     var body: some View {
-        Chart(points) { point in
+        VStack(alignment: .leading, spacing: 8) {
+            if let point = selectedPoint {
+                ChartSelectionPill(
+                    label: point.label,
+                    valueText: "\(Int(point.value)) \(Int(point.value) == 1 ? "case" : "cases")",
+                    actionTitle: (onSelect != nil && point.date != nil && point.value > 0) ? "View" : nil,
+                    onAction: {
+                        if let date = point.date {
+                            Haptics.light()
+                            onSelect?(.month(date))
+                        }
+                    },
+                    onClear: { selectedLabel = nil }
+                )
+            }
+
+            chartBody
+                .frame(height: 190)
+        }
+        .animation(.easeInOut(duration: 0.18), value: selectedLabel)
+    }
+
+    @ViewBuilder
+    private var chartBody: some View {
+        let base = Chart(points) { point in
             BarMark(
                 x: .value("Month", point.label),
                 y: .value("Cases", point.value)
@@ -102,17 +206,37 @@ struct MonthlyVolumeChart: View {
             .opacity(selectedLabel == nil || selectedLabel == point.label ? 1 : 0.35)
         }
         .chartYAxis {
-            AxisMarks(position: .leading)
+            AxisMarks(position: .leading) {
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
+                    .foregroundStyle(Color.secondary.opacity(0.15))
+                AxisValueLabel()
+                    .font(.caption2.monospacedDigit())
+            }
+        }
+        .chartXAxis {
+            AxisMarks { value in
+                AxisValueLabel {
+                    if let text = value.as(String.self) {
+                        Text(shortMonth(text))
+                            .font(.caption2)
+                            .lineLimit(1)
+                    }
+                }
+            }
         }
         .chartXSelection(value: $selectedLabel)
-        .onChange(of: selectedLabel) { _, label in
-            guard let label,
-                  let point = points.first(where: { $0.label == label }),
-                  let date = point.date,
-                  point.value > 0 else { return }
-            Haptics.light()
-            onSelect?(.month(date))
+
+        if points.count > 6 {
+            base
+                .chartScrollableAxes(.horizontal)
+                .chartXVisibleDomain(length: 6)
+        } else {
+            base
         }
+    }
+
+    private func shortMonth(_ label: String) -> String {
+        String(label.prefix(3))
     }
 }
 
@@ -122,6 +246,17 @@ struct CategoryPieChart: View {
 
     @State private var selectedCategory: String?
 
+    private static let palette: [Color] = [
+        OperomeTheme.accent,
+        OperomeTheme.secondaryAccent,
+        .orange,
+        .purple,
+        .mint,
+        .indigo,
+        .pink,
+        .teal
+    ]
+
     private var chartData: [NamedCount] {
         Array(data.prefix(8))
     }
@@ -130,33 +265,88 @@ struct CategoryPieChart: View {
         chartData.map(\.count).reduce(0, +)
     }
 
+    private var selectedItem: NamedCount? {
+        guard let selectedCategory else { return nil }
+        return chartData.first { $0.name == selectedCategory }
+    }
+
     var body: some View {
-        Chart(chartData) { item in
-            SectorMark(
-                angle: .value("Count", item.count),
-                innerRadius: .ratio(0.55),
-                angularInset: 1.5
-            )
-            .foregroundStyle(by: .value("Category", item.name))
-            .cornerRadius(4)
-            .opacity(selectedCategory == nil || selectedCategory == item.name ? 1 : 0.45)
-            .annotation(position: .overlay) {
-                if slicePercentage(for: item) >= 5 {
-                    Text("\(Int(slicePercentage(for: item).rounded()))%")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(.white)
+        VStack(spacing: 14) {
+            Chart(Array(chartData.enumerated()), id: \.element.id) { index, item in
+                SectorMark(
+                    angle: .value("Count", item.count),
+                    innerRadius: .ratio(0.62),
+                    angularInset: 1.5
+                )
+                .foregroundStyle(Self.palette[index % Self.palette.count])
+                .cornerRadius(4)
+                .opacity(selectedCategory == nil || selectedCategory == item.name ? 1 : 0.4)
+                .annotation(position: .overlay) {
+                    if slicePercentage(for: item) >= 12 {
+                        Text("\(Int(slicePercentage(for: item).rounded()))%")
+                            .font(.caption2.weight(.bold).monospacedDigit())
+                            .foregroundStyle(.white)
+                    }
                 }
             }
-        }
-        .chartLegend(position: .bottom, spacing: 8)
-        .chartAngleSelection(value: $selectedCategory)
-        .onChange(of: selectedCategory) { _, name in
-            guard let name,
-                  let item = data.first(where: { $0.name == name }),
-                  item.count > 0,
-                  let filter = DashboardFilter.specialty(named: name) else { return }
-            Haptics.light()
-            onSelect?(filter)
+            .chartLegend(.hidden)
+            .chartAngleSelection(value: $selectedCategory)
+            .chartBackground { proxy in
+                GeometryReader { geo in
+                    if let plotFrame = proxy.plotFrame {
+                        let frame = geo[plotFrame]
+                        VStack(spacing: 2) {
+                            if let selectedItem {
+                                Text("\(selectedItem.count)")
+                                    .font(.title3.weight(.bold).monospacedDigit())
+                                Text(selectedItem.name)
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            } else {
+                                Text("\(totalCount)")
+                                    .font(.title3.weight(.bold).monospacedDigit())
+                                Text("Total")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .frame(width: frame.width * 0.5, height: frame.height * 0.5)
+                        .position(x: frame.midX, y: frame.midY)
+                    }
+                }
+            }
+            .frame(height: 190)
+
+            // Crisp 2-column custom legend that never overlaps the donut
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 8) {
+                ForEach(Array(chartData.enumerated()), id: \.element.id) { index, item in
+                    let color = Self.palette[index % Self.palette.count]
+                    Button {
+                        if let onSelect, let filter = DashboardFilter.specialty(named: item.name), item.count > 0 {
+                            Haptics.light()
+                            onSelect(filter)
+                        } else {
+                            selectedCategory = (selectedCategory == item.name) ? nil : item.name
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(color)
+                                .frame(width: 8, height: 8)
+                            Text(item.name)
+                                .font(.caption)
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                            Spacer(minLength: 2)
+                            Text("\(item.count)")
+                                .font(.caption.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
         }
     }
 
@@ -172,46 +362,70 @@ struct YearlyLineChart: View {
 
     @State private var selectedYear: String?
 
+    private var selectedPoint: ChartPoint? {
+        guard let selectedYear else { return nil }
+        return points.first { $0.label == selectedYear }
+    }
+
     var body: some View {
-        Chart(points) { point in
-            LineMark(
-                x: .value("Year", point.label),
-                y: .value("Cases", point.value)
-            )
-            .interpolationMethod(.catmullRom)
-            .foregroundStyle(OperomeTheme.accent)
-
-            AreaMark(
-                x: .value("Year", point.label),
-                y: .value("Cases", point.value)
-            )
-            .interpolationMethod(.catmullRom)
-            .foregroundStyle(
-                LinearGradient(
-                    colors: [OperomeTheme.accent.opacity(0.35), .clear],
-                    startPoint: .top,
-                    endPoint: .bottom
+        VStack(alignment: .leading, spacing: 8) {
+            if let point = selectedPoint {
+                ChartSelectionPill(
+                    label: point.label,
+                    valueText: "\(Int(point.value)) cases",
+                    actionTitle: (onSelect != nil && point.value > 0) ? "View" : nil,
+                    onAction: {
+                        if let year = Int(point.label) {
+                            Haptics.light()
+                            onSelect?(.year(year))
+                        }
+                    },
+                    onClear: { selectedYear = nil }
                 )
-            )
+            }
 
-            PointMark(
-                x: .value("Year", point.label),
-                y: .value("Cases", point.value)
-            )
-            .foregroundStyle(
-                selectedYear == point.label ? OperomeTheme.secondaryAccent : OperomeTheme.secondaryAccent.opacity(0.55)
-            )
-            .symbolSize(selectedYear == point.label ? 90 : 50)
+            Chart(points) { point in
+                LineMark(
+                    x: .value("Year", point.label),
+                    y: .value("Cases", point.value)
+                )
+                .interpolationMethod(.catmullRom)
+                .foregroundStyle(OperomeTheme.accent)
+
+                AreaMark(
+                    x: .value("Year", point.label),
+                    y: .value("Cases", point.value)
+                )
+                .interpolationMethod(.catmullRom)
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [OperomeTheme.accent.opacity(0.30), .clear],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+
+                PointMark(
+                    x: .value("Year", point.label),
+                    y: .value("Cases", point.value)
+                )
+                .foregroundStyle(
+                    selectedYear == point.label ? OperomeTheme.secondaryAccent : OperomeTheme.secondaryAccent.opacity(0.6)
+                )
+                .symbolSize(selectedYear == point.label ? 90 : 50)
+            }
+            .chartYAxis {
+                AxisMarks(position: .leading) {
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
+                        .foregroundStyle(Color.secondary.opacity(0.15))
+                    AxisValueLabel()
+                        .font(.caption2.monospacedDigit())
+                }
+            }
+            .chartXSelection(value: $selectedYear)
+            .frame(height: 190)
         }
-        .chartXSelection(value: $selectedYear)
-        .onChange(of: selectedYear) { _, yearLabel in
-            guard let yearLabel,
-                  let point = points.first(where: { $0.label == yearLabel }),
-                  point.value > 0,
-                  let year = Int(yearLabel) else { return }
-            Haptics.light()
-            onSelect?(.year(year))
-        }
+        .animation(.easeInOut(duration: 0.18), value: selectedYear)
     }
 }
 
@@ -219,27 +433,16 @@ struct RoleDistributionChart: View {
     let data: [NamedCount]
     var onSelect: ((DashboardFilter) -> Void)? = nil
 
-    @State private var selectedRole: String?
-
     var body: some View {
-        Chart(data) { item in
-            BarMark(
-                x: .value("Count", item.count),
-                y: .value("Role", item.name)
-            )
-            .foregroundStyle(OperomeTheme.secondaryAccent.gradient)
-            .cornerRadius(4)
-            .opacity(selectedRole == nil || selectedRole == item.name ? 1 : 0.35)
-        }
-        .chartYSelection(value: $selectedRole)
-        .onChange(of: selectedRole) { _, roleName in
-            guard let roleName,
-                  let item = data.first(where: { $0.name == roleName }),
-                  item.count > 0,
-                  let filter = DashboardFilter.role(named: roleName) else { return }
-            Haptics.light()
-            onSelect?(filter)
-        }
+        HorizontalCountChart(
+            data: data,
+            tint: OperomeTheme.secondaryAccent,
+            onTapItem: { item in
+                if let filter = DashboardFilter.role(named: item.name) {
+                    onSelect?(filter)
+                }
+            }
+        )
     }
 }
 
@@ -247,47 +450,83 @@ struct ConsultantBarChart: View {
     let data: [NamedCount]
     var onSelect: ((DashboardFilter) -> Void)? = nil
 
-    @State private var selectedShortName: String?
-
     var body: some View {
-        Chart(data) { item in
-            BarMark(
-                x: .value("Consultant", shortName(item.name)),
-                y: .value("Cases", item.count)
-            )
-            .foregroundStyle(OperomeTheme.accent.gradient)
-            .cornerRadius(5)
-            .opacity(selectedShortName == nil || selectedShortName == shortName(item.name) ? 1 : 0.35)
-        }
-        .chartXSelection(value: $selectedShortName)
-        .onChange(of: selectedShortName) { _, shortName in
-            guard let shortName,
-                  let item = data.first(where: { self.shortName($0.name) == shortName }),
-                  item.count > 0 else { return }
-            Haptics.light()
-            onSelect?(.consultant(item.name))
-        }
-    }
-
-    private func shortName(_ name: String) -> String {
-        let parts = name.replacingOccurrences(of: "Dr. ", with: "").split(separator: " ")
-        guard let last = parts.last else { return name }
-        return String(last)
+        HorizontalCountChart(
+            data: Array(data.prefix(10)),
+            tint: OperomeTheme.accent,
+            onTapItem: { item in
+                onSelect?(.consultant(item.name))
+            }
+        )
     }
 }
 
 struct HorizontalCountChart: View {
     let data: [NamedCount]
     var tint: Color = OperomeTheme.secondaryAccent
+    var onTapItem: ((NamedCount) -> Void)? = nil
+
+    @State private var selectedName: String?
+
+    private var maxCount: Int {
+        max(data.map(\.count).max() ?? 1, 1)
+    }
 
     var body: some View {
-        Chart(data) { item in
-            BarMark(
-                x: .value("Count", item.count),
-                y: .value("Label", item.name)
-            )
-            .foregroundStyle(tint.gradient)
-            .cornerRadius(4)
+        if data.isEmpty {
+            Text("No data yet.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 8)
+        } else {
+            VStack(spacing: 12) {
+                ForEach(data) { item in
+                    let isDimmed = selectedName != nil && selectedName != item.name
+                    let ratio = CGFloat(item.count) / CGFloat(maxCount)
+
+                    Button {
+                        guard item.count > 0 else { return }
+                        Haptics.light()
+                        if let onTapItem {
+                            onTapItem(item)
+                        } else {
+                            selectedName = (selectedName == item.name) ? nil : item.name
+                        }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(item.name)
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                Spacer(minLength: 8)
+                                Text("\(item.count)")
+                                    .font(.subheadline.weight(.bold).monospacedDigit())
+                                    .foregroundStyle(item.count > 0 ? tint : .secondary)
+                            }
+
+                            GeometryReader { geo in
+                                ZStack(alignment: .leading) {
+                                    Capsule()
+                                        .fill(Color.secondary.opacity(0.12))
+                                    if item.count > 0 {
+                                        Capsule()
+                                            .fill(tint.gradient)
+                                            .frame(width: max(8, geo.size.width * ratio))
+                                    }
+                                }
+                            }
+                            .frame(height: 8)
+                        }
+                        .opacity(isDimmed ? 0.45 : 1)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.vertical, 2)
         }
     }
 }
@@ -295,23 +534,73 @@ struct HorizontalCountChart: View {
 struct DurationTrendChart: View {
     let points: [ChartPoint]
 
+    @State private var selectedLabel: String?
+
+    private var selectedPoint: ChartPoint? {
+        guard let selectedLabel else { return nil }
+        return points.first { $0.label == selectedLabel }
+    }
+
     var body: some View {
-        Chart(points) { point in
+        VStack(alignment: .leading, spacing: 8) {
+            if let point = selectedPoint {
+                ChartSelectionPill(
+                    label: point.label,
+                    valueText: String(format: "%.0f", point.value),
+                    onClear: { selectedLabel = nil }
+                )
+            }
+
+            chartBody
+                .frame(height: 190)
+        }
+        .animation(.easeInOut(duration: 0.18), value: selectedLabel)
+    }
+
+    @ViewBuilder
+    private var chartBody: some View {
+        let base = Chart(points) { point in
             LineMark(
                 x: .value("Month", point.label),
-                y: .value("Minutes", point.value)
+                y: .value("Value", point.value)
             )
             .interpolationMethod(.catmullRom)
             .foregroundStyle(OperomeTheme.secondaryAccent)
 
             PointMark(
                 x: .value("Month", point.label),
-                y: .value("Minutes", point.value)
+                y: .value("Value", point.value)
             )
-            .foregroundStyle(OperomeTheme.accent)
+            .foregroundStyle(selectedLabel == point.label ? OperomeTheme.accent : OperomeTheme.secondaryAccent)
+            .symbolSize(selectedLabel == point.label ? 80 : 40)
         }
         .chartYAxis {
-            AxisMarks(position: .leading)
+            AxisMarks(position: .leading) {
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
+                    .foregroundStyle(Color.secondary.opacity(0.15))
+                AxisValueLabel()
+                    .font(.caption2.monospacedDigit())
+            }
+        }
+        .chartXAxis {
+            AxisMarks { value in
+                AxisValueLabel {
+                    if let text = value.as(String.self) {
+                        Text(String(text.prefix(3)))
+                            .font(.caption2)
+                            .lineLimit(1)
+                    }
+                }
+            }
+        }
+        .chartXSelection(value: $selectedLabel)
+
+        if points.count > 6 {
+            base
+                .chartScrollableAxes(.horizontal)
+                .chartXVisibleDomain(length: 6)
+        } else {
+            base
         }
     }
 }
@@ -319,14 +608,67 @@ struct DurationTrendChart: View {
 struct OperativeHoursChart: View {
     let points: [ChartPoint]
 
+    @State private var selectedLabel: String?
+
+    private var selectedPoint: ChartPoint? {
+        guard let selectedLabel else { return nil }
+        return points.first { $0.label == selectedLabel }
+    }
+
     var body: some View {
-        Chart(points) { point in
+        VStack(alignment: .leading, spacing: 8) {
+            if let point = selectedPoint {
+                ChartSelectionPill(
+                    label: point.label,
+                    valueText: String(format: "%.1f h", point.value),
+                    onClear: { selectedLabel = nil }
+                )
+            }
+
+            chartBody
+                .frame(height: 190)
+        }
+        .animation(.easeInOut(duration: 0.18), value: selectedLabel)
+    }
+
+    @ViewBuilder
+    private var chartBody: some View {
+        let base = Chart(points) { point in
             BarMark(
                 x: .value("Month", point.label),
                 y: .value("Hours", point.value)
             )
             .foregroundStyle(OperomeTheme.accent.gradient)
             .cornerRadius(5)
+            .opacity(selectedLabel == nil || selectedLabel == point.label ? 1 : 0.35)
+        }
+        .chartYAxis {
+            AxisMarks(position: .leading) {
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
+                    .foregroundStyle(Color.secondary.opacity(0.15))
+                AxisValueLabel()
+                    .font(.caption2.monospacedDigit())
+            }
+        }
+        .chartXAxis {
+            AxisMarks { value in
+                AxisValueLabel {
+                    if let text = value.as(String.self) {
+                        Text(String(text.prefix(3)))
+                            .font(.caption2)
+                            .lineLimit(1)
+                    }
+                }
+            }
+        }
+        .chartXSelection(value: $selectedLabel)
+
+        if points.count > 6 {
+            base
+                .chartScrollableAxes(.horizontal)
+                .chartXVisibleDomain(length: 6)
+        } else {
+            base
         }
     }
 }
@@ -380,6 +722,7 @@ struct ProgressStatRow: View {
                 Spacer()
                 Text(NumberFormatting.percent(value))
                     .font(OperomeTheme.captionLabel)
+                    .monospacedDigit()
                     .foregroundStyle(tint)
             }
             GeometryReader { geometry in
@@ -421,7 +764,7 @@ struct RankedListCard: View {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         HStack(spacing: 10) {
                             Text("\(index + 1)")
-                                .font(.caption.weight(.bold))
+                                .font(.caption.weight(.bold).monospacedDigit())
                                 .foregroundStyle(.secondary)
                                 .frame(width: 16)
                             Text(item.name)
@@ -429,6 +772,7 @@ struct RankedListCard: View {
                             Spacer()
                             Text("\(item.count)")
                                 .font(OperomeTheme.metricNumberCompact)
+                                .monospacedDigit()
                                 .foregroundStyle(OperomeTheme.accent)
                         }
                         .font(.subheadline)
@@ -459,22 +803,22 @@ struct HeatmapView: View {
         let maxCount = max(cells.map(\.count).max() ?? 1, 1)
         VStack(alignment: .leading, spacing: 8) {
             ForEach(1...7, id: \.self) { weekday in
-                HStack(spacing: 4) {
-                    Text(String(weekdayLabels[weekday - 1].prefix(1)))
-                        .font(OperomeTheme.captionLabel)
+                HStack(spacing: 5) {
+                    Text(weekdayLabels[weekday - 1])
+                        .font(.caption2.weight(.semibold))
                         .foregroundStyle(.secondary)
-                        .frame(width: 14, alignment: .leading)
+                        .frame(width: 28, alignment: .leading)
 
                     ForEach(hourBuckets, id: \.self) { hour in
                         let count = lookup["\(weekday)-\(hour)", default: 0]
                         let cell = HeatmapCell(weekday: weekday, hour: hour, count: count)
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
                             .fill(OperomeTheme.accent.opacity(Double(count) / Double(maxCount) * 0.85 + (count > 0 ? 0.12 : 0.04)))
-                            .frame(height: 14)
+                            .frame(height: 16)
                             .frame(maxWidth: .infinity)
                             .overlay {
                                 if selectedCell?.id == cell.id {
-                                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
                                         .strokeBorder(OperomeTheme.accent, lineWidth: 1.5)
                                 }
                             }
@@ -485,25 +829,18 @@ struct HeatmapView: View {
                             }
                             .accessibilityLabel("\(weekdayLabels[weekday - 1]), \(String(format: "%02d:00", hour)), \(count) cases")
                     }
-
-                    Text(weekdayLabels[weekday - 1])
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 30, alignment: .trailing)
                 }
             }
 
-            HStack(spacing: 4) {
+            HStack(spacing: 5) {
                 Text("")
-                    .frame(width: 14)
+                    .frame(width: 28)
                 ForEach(hourBuckets, id: \.self) { hour in
                     Text(String(format: "%02d", hour))
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity)
                 }
-                Text("")
-                    .frame(width: 30)
             }
 
             if showTooltip, let selectedCell {

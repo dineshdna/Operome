@@ -9,6 +9,12 @@ final class AppStore {
     var consultants: [ConsultantDTO] = []
     var procedures: [ProcedureDTO] = []
     var preferences: ResidentPreferences = .init()
+    var pendingHandoverCases: [HandoverOutboxCase] = []
+    var recentlyDeletedCases: [DeletedCaseEntry] = RecentlyDeletedService.loadAll()
+    var handoverAccountEmail: String? = HandoverOutboxService.currentSession?.userEmail
+    var handoverSyncError: String?
+    var isLoading = true
+    var toastMessage: String?
     var errorMessage: String?
     var selectedTab: AppTab = .dashboard
 
@@ -31,10 +37,14 @@ final class AppStore {
             consultants = try await fetchedConsultants
             procedures = try await fetchedProcedures
             preferences = try await fetchedPreferences
+            recentlyDeletedCases = RecentlyDeletedService.loadAll()
+            isLoading = false
             invalidateAnalyticsCache()
+            await refreshHandoverOutbox()
             errorMessage = nil
             await refreshNotifications()
         } catch {
+            isLoading = false
             presentError(error.localizedDescription)
         }
     }
@@ -50,6 +60,7 @@ final class AppStore {
         }
     }
 
+    @discardableResult
     func save(_ dto: SurgicalCaseDTO) async -> Bool {
         var mutable = dto
         mutable.complexityScore = AnalyticsEngine.complexityScore(for: mutable)
@@ -69,8 +80,49 @@ final class AppStore {
 
     func delete(id: UUID) async {
         do {
+            if let existing = caseByID(id) {
+                RecentlyDeletedService.moveToTrash(existing)
+                recentlyDeletedCases = RecentlyDeletedService.loadAll()
+            }
             try await repository.deleteCase(id: id)
             removeCase(id: id)
+            await refreshNotifications()
+            Haptics.medium()
+            showToast("Moved to Recently Deleted")
+        } catch {
+            presentError(error.localizedDescription)
+        }
+    }
+
+    func restoreDeletedCase(id: UUID) async {
+        guard let restored = RecentlyDeletedService.remove(id: id) else { return }
+        recentlyDeletedCases = RecentlyDeletedService.loadAll()
+        _ = await save(restored)
+        showToast("Case restored")
+    }
+
+    func purgeDeletedCase(id: UUID) {
+        _ = RecentlyDeletedService.remove(id: id)
+        AttachmentStorageService.deleteAll(for: id)
+        recentlyDeletedCases = RecentlyDeletedService.loadAll()
+        Haptics.medium()
+    }
+
+    func emptyRecentlyDeleted() {
+        for entry in recentlyDeletedCases {
+            AttachmentStorageService.deleteAll(for: entry.id)
+        }
+        RecentlyDeletedService.emptyTrash()
+        recentlyDeletedCases = []
+        Haptics.medium()
+    }
+
+    func deleteAllCases() async {
+        do {
+            try await repository.deleteAllCases()
+            AttachmentStorageService.deleteAllAttachments()
+            cases = []
+            invalidateAnalyticsCache()
             await refreshNotifications()
             Haptics.medium()
         } catch {
@@ -193,6 +245,34 @@ final class AppStore {
         }
     }
 
+    func mergeProcedures(canonicalName: String, duplicateNames: [String]) async {
+        let lowerDupes = Set(duplicateNames.map { $0.lowercased() })
+        for item in cases where lowerDupes.contains(item.procedureName.lowercased()) {
+            var updated = item
+            updated.procedureName = canonicalName
+            _ = await save(updated)
+        }
+        for proc in procedures where lowerDupes.contains(proc.name.lowercased()) {
+            await deleteProcedure(id: proc.id)
+        }
+        await refresh()
+        Haptics.success()
+    }
+
+    func mergeConsultants(canonicalName: String, duplicateNames: [String]) async {
+        let lowerDupes = Set(duplicateNames.map { $0.lowercased() })
+        for item in cases where lowerDupes.contains(item.consultantName.lowercased()) {
+            var updated = item
+            updated.consultantName = canonicalName
+            _ = await save(updated)
+        }
+        for consultant in consultants where lowerDupes.contains(consultant.name.lowercased()) {
+            await deleteConsultant(id: consultant.id)
+        }
+        await refresh()
+        Haptics.success()
+    }
+
     func toggleFavoriteProcedure(_ procedure: ProcedureDTO) async {
         var updated = procedure
         updated.isFavorite.toggle()
@@ -208,9 +288,9 @@ final class AppStore {
         }
     }
 
-    func restoreBackup(from url: URL, mode: BackupRestoreMode) async -> Bool {
+    func restoreBackup(from url: URL, mode: BackupRestoreMode, passphrase: String? = nil) async -> Bool {
         do {
-            let payload = try await BackupService.decodeBackup(from: url)
+            let payload = try await BackupService.decodeBackup(from: url, passphrase: passphrase)
             try BackupService.validate(payload)
             let snapshot = try await repository.snapshotForRollback()
             do {
@@ -228,6 +308,7 @@ final class AppStore {
             }
             await refresh()
             Haptics.success()
+            showToast("Backup restored")
             return true
         } catch {
             presentError(error.localizedDescription)
@@ -235,8 +316,18 @@ final class AppStore {
         }
     }
 
-    func previewBackup(from url: URL) async throws -> BackupPreview {
-        try await BackupService.previewBackup(from: url)
+    func previewBackup(from url: URL, passphrase: String? = nil) async throws -> BackupPreview {
+        try await BackupService.previewBackup(from: url, passphrase: passphrase)
+    }
+
+    func showToast(_ message: String) {
+        toastMessage = message
+        Task {
+            try? await Task.sleep(for: .seconds(2.4))
+            if toastMessage == message {
+                toastMessage = nil
+            }
+        }
     }
 
     func presentError(_ message: String) {
@@ -286,6 +377,18 @@ final class AppStore {
         )
     }
 
+    var pendingPathologyCases: [SurgicalCaseDTO] {
+        cases.filter { CaseMetrics.isPendingPathology($0) }
+    }
+
+    var pendingFollowUpCases: [SurgicalCaseDTO] {
+        cases.filter { CaseMetrics.isPendingFollowUp($0) }
+    }
+
+    var recentCases: [SurgicalCaseDTO] {
+        Array(cases.prefix(4))
+    }
+
     func caseByID(_ id: UUID) -> SurgicalCaseDTO? {
         cases.first { $0.id == id }
     }
@@ -303,8 +406,66 @@ final class AppStore {
     func refreshNotifications() async {
         await NotificationService.refreshReminders(
             preferences: preferences,
-            hasCaseLoggedToday: hasCaseLogged()
+            hasCaseLoggedToday: hasCaseLogged(),
+            cases: cases
         )
+    }
+
+    func refreshHandoverOutbox() async {
+        handoverAccountEmail = HandoverOutboxService.currentSession?.userEmail
+        guard HandoverOutboxService.currentSession != nil else {
+            pendingHandoverCases = []
+            handoverSyncError = nil
+            return
+        }
+        do {
+            pendingHandoverCases = try await HandoverOutboxService.fetchPendingCases()
+            handoverSyncError = nil
+        } catch {
+            handoverSyncError = error.localizedDescription
+        }
+    }
+
+    func signInToHandover(email: String, password: String) async -> Bool {
+        do {
+            let session = try await HandoverOutboxService.signIn(email: email, password: password)
+            handoverAccountEmail = session.userEmail
+            handoverSyncError = nil
+            await refreshHandoverOutbox()
+            Haptics.success()
+            return true
+        } catch {
+            handoverSyncError = error.localizedDescription
+            return false
+        }
+    }
+
+    func signOutFromHandover() {
+        HandoverOutboxService.signOut()
+        handoverAccountEmail = nil
+        pendingHandoverCases = []
+        handoverSyncError = nil
+        Haptics.medium()
+    }
+
+    func draftFromHandover(_ item: HandoverOutboxCase) -> SurgicalCaseDTO {
+        HandoverOutboxService.makeDraft(
+            from: item,
+            defaultHospital: preferences.defaultHospital,
+            procedures: procedures,
+            caseNumberSuggestion: nextCaseNumberSuggestion()
+        )
+    }
+
+    func markHandoverCaseImported(_ id: UUID) {
+        HandoverOutboxService.markImported(id)
+        pendingHandoverCases.removeAll { $0.id == id }
+    }
+
+    func dismissHandoverCase(_ id: UUID) {
+        HandoverOutboxService.dismiss(id)
+        pendingHandoverCases.removeAll { $0.id == id }
+        Haptics.light()
     }
 
     private func upsertCase(_ dto: SurgicalCaseDTO) {
@@ -348,8 +509,8 @@ enum AppTab: String, CaseIterable, Identifiable {
     case dashboard
     case timeline
     case analytics
+    case statistics
     case search
-    case more
 
     var id: String { rawValue }
 
@@ -358,8 +519,8 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .dashboard: return "Home"
         case .timeline: return "Timeline"
         case .analytics: return "Analytics"
+        case .statistics: return "Statistics"
         case .search: return "Search"
-        case .more: return "More"
         }
     }
 
@@ -368,8 +529,8 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .dashboard: return "house"
         case .timeline: return "clock"
         case .analytics: return "chart.bar"
+        case .statistics: return "chart.pie"
         case .search: return "magnifyingglass"
-        case .more: return "ellipsis"
         }
     }
 }

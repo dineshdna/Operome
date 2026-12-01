@@ -34,12 +34,12 @@ enum Specialty: String, Codable, CaseIterable, Identifiable, Hashable {
 
     var tint: Color {
         switch self {
-        case .cranial: return .blue
-        case .spine: return .teal
-        case .functional: return .purple
+        case .cranial: return Color(red: 0.13, green: 0.45, blue: 0.90)
+        case .spine: return Color(red: 0.05, green: 0.56, blue: 0.58)
+        case .functional: return Color(red: 0.48, green: 0.34, blue: 0.86)
         case .peripheralNerve: return .indigo
         case .pediatrics: return .pink
-        case .neuroOncology: return .orange
+        case .neuroOncology: return Color(red: 0.90, green: 0.48, blue: 0.10)
         case .trauma: return .red
         case .vascular: return .crimson
         case .endoscopic: return .cyan
@@ -50,8 +50,9 @@ enum Specialty: String, Codable, CaseIterable, Identifiable, Hashable {
 
 extension Color {
     static let crimson = Color(red: 0.78, green: 0.16, blue: 0.22)
-    static let operomeAccent = Color(red: 0.18, green: 0.52, blue: 0.72)
-    static let operomeTeal = Color(red: 0.12, green: 0.58, blue: 0.55)
+    static let operomeAccent = Color(red: 0.13, green: 0.45, blue: 0.90)
+    static let operomeTeal = Color(red: 0.05, green: 0.56, blue: 0.58)
+    static let operomeAmber = Color(red: 0.90, green: 0.48, blue: 0.10)
     static let operomeInk = Color(red: 0.08, green: 0.12, blue: 0.18)
 }
 

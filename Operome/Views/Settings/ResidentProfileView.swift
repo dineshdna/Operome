@@ -24,6 +24,23 @@ struct ResidentProfileView: View {
             }
 
             Section {
+                Picker("Default Surgical Role", selection: Binding(
+                    get: { draft.defaultRole },
+                    set: { draft.defaultRole = $0 }
+                )) {
+                    Text("None").tag(SurgicalRole?.none)
+                    ForEach(SurgicalRole.allCases) { role in
+                        Text(role.rawValue).tag(SurgicalRole?.some(role))
+                    }
+                }
+                TextField("Default Consultant", text: $draft.defaultConsultant, prompt: Text("Optional attending name"))
+            } header: {
+                Text("Default Case Template")
+            } footer: {
+                Text("Pre-fills new cases with your usual role and attending.")
+            }
+
+            Section {
                 Button {
                     Task { await save() }
                 } label: {

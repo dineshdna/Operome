@@ -3,6 +3,8 @@ import SwiftData
 
 @Model
 final class SurgicalCase {
+    #Index<SurgicalCase>([\.date], [\.specialtyRaw], [\.procedureName])
+
     var id: UUID
     var date: Date
     var hospital: String
@@ -74,6 +76,10 @@ final class SurgicalCase {
     var complexityScore: Int
     var tagsRaw: [String]
     var learningResources: String
+    var icd10Code: String = ""
+    var gradingSummary: String = ""
+    var attachmentCount: Int = 0
+    var revision: Int = 1
     var createdAt: Date
     var updatedAt: Date
     var notes: String
@@ -141,6 +147,10 @@ final class SurgicalCase {
         complexityScore: Int = 0,
         tags: [CaseTag] = [],
         learningResources: String = "",
+        icd10Code: String = "",
+        gradingSummary: String = "",
+        attachmentCount: Int = 0,
+        revision: Int = 1,
         notes: String = "",
         attachments: [CaseAttachment] = []
     ) {
@@ -203,6 +213,10 @@ final class SurgicalCase {
         self.complexityScore = complexityScore
         self.tagsRaw = tags.map(\.rawValue)
         self.learningResources = learningResources
+        self.icd10Code = icd10Code
+        self.gradingSummary = gradingSummary
+        self.attachmentCount = attachmentCount
+        self.revision = revision
         self.createdAt = .now
         self.updatedAt = .now
         self.notes = notes

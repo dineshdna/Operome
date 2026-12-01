@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import PDFKit
 import UIKit
 
@@ -6,20 +7,36 @@ enum ExportService {
     static func exportCSV(
         cases: [SurgicalCaseDTO],
         includeLearning: Bool,
-        includeOutcomes: Bool
+        includeOutcomes: Bool,
+        redactPatientIDs: Bool = false,
+        preset: ExportViewModel.AccreditationPreset = .standard
     ) async throws -> URL {
         try await Task.detached(priority: .userInitiated) {
-            try exportCSVSync(cases: cases, includeLearning: includeLearning, includeOutcomes: includeOutcomes)
+            try exportCSVSync(
+                cases: cases,
+                includeLearning: includeLearning,
+                includeOutcomes: includeOutcomes,
+                redactPatientIDs: redactPatientIDs,
+                preset: preset
+            )
         }.value
     }
 
     static func exportExcelCompatible(
         cases: [SurgicalCaseDTO],
         includeLearning: Bool,
-        includeOutcomes: Bool
+        includeOutcomes: Bool,
+        redactPatientIDs: Bool = false,
+        preset: ExportViewModel.AccreditationPreset = .standard
     ) async throws -> URL {
         try await Task.detached(priority: .userInitiated) {
-            try exportExcelCompatibleSync(cases: cases, includeLearning: includeLearning, includeOutcomes: includeOutcomes)
+            try exportExcelCompatibleSync(
+                cases: cases,
+                includeLearning: includeLearning,
+                includeOutcomes: includeOutcomes,
+                redactPatientIDs: redactPatientIDs,
+                preset: preset
+            )
         }.value
     }
 
@@ -27,23 +44,49 @@ enum ExportService {
         cases: [SurgicalCaseDTO],
         residentName: String,
         includeLearning: Bool,
-        includeOutcomes: Bool
+        includeOutcomes: Bool,
+        redactPatientIDs: Bool = false,
+        preset: ExportViewModel.AccreditationPreset = .standard
     ) async throws -> URL {
         try await Task.detached(priority: .userInitiated) {
             try exportPDFSync(
                 cases: cases,
                 residentName: residentName,
                 includeLearning: includeLearning,
-                includeOutcomes: includeOutcomes
+                includeOutcomes: includeOutcomes,
+                redactPatientIDs: redactPatientIDs,
+                preset: preset
             )
         }.value
     }
 
-    private static func exportCSVSync(cases: [SurgicalCaseDTO], includeLearning: Bool, includeOutcomes: Bool) throws -> URL {
+    static func exportPortfolioPDF(
+        cases: [SurgicalCaseDTO],
+        metrics: DashboardMetrics,
+        consultants: [NamedCount],
+        residentName: String
+    ) async throws -> URL {
+        try await Task.detached(priority: .userInitiated) {
+            try exportPortfolioPDFSync(
+                cases: cases,
+                metrics: metrics,
+                consultants: consultants,
+                residentName: residentName
+            )
+        }.value
+    }
+
+    private static func exportCSVSync(
+        cases: [SurgicalCaseDTO],
+        includeLearning: Bool,
+        includeOutcomes: Bool,
+        redactPatientIDs: Bool,
+        preset: ExportViewModel.AccreditationPreset
+    ) throws -> URL {
         var headers = [
             "Date", "Hospital", "OT", "CaseNumber", "UHID", "Initials", "Age", "Sex",
-            "Diagnosis", "Procedure", "Urgency", "Specialty", "Role", "Consultant",
-            "DurationMinutes", "BloodLossML", "Approach", "Position", "Side", "SpinalLevel"
+            "Diagnosis", "ICD10", "Procedure", "Urgency", "Specialty", "Role", "Consultant",
+            "DurationMinutes", "BloodLossML", "Approach", "Position", "Side", "SpinalLevel", "Grading"
         ]
         if includeOutcomes {
             headers += ["Outcome", "Complications", "CSFLeak", "SSI", "NeuroDeficit", "Death", "ReturnToOT"]
@@ -57,16 +100,19 @@ enum ExportService {
         formatter.formatOptions = [.withFullDate, .withDashSeparatorInDate]
 
         for item in cases {
+            let uhidValue = redactPatientIDs ? "[REDACTED]" : item.uhid
+            let initialsValue = redactPatientIDs ? "[REDACTED]" : item.patientInitials
             var cols: [String] = [
                 formatter.string(from: item.date),
                 csv(item.hospital),
                 csv(item.otNumber),
                 csv(item.caseNumber),
-                csv(item.uhid),
-                csv(item.patientInitials),
+                csv(uhidValue),
+                csv(initialsValue),
                 "\(item.age)",
                 csv(item.sex.rawValue),
                 csv(item.diagnosis),
+                csv(item.icd10Code),
                 csv(item.procedureName),
                 csv(item.urgency.rawValue),
                 csv(item.specialty.rawValue),
@@ -77,7 +123,8 @@ enum ExportService {
                 csv(item.approach),
                 csv(item.position),
                 csv(item.side.rawValue),
-                csv(item.spinalLevel)
+                csv(item.spinalLevel),
+                csv(item.gradingSummary)
             ]
             if includeOutcomes {
                 cols += [
@@ -96,15 +143,28 @@ enum ExportService {
             rows.append(cols.joined(separator: ","))
         }
 
+        let prefix = preset == .standard ? "Operome_Logbook" : "Operome_\(preset.rawValue.replacingOccurrences(of: " ", with: "_").replacingOccurrences(of: "/", with: "_"))"
         let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Operome_Logbook_\(Int(Date().timeIntervalSince1970)).csv")
+            .appendingPathComponent("\(prefix)_\(Int(Date().timeIntervalSince1970)).csv")
         try rows.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
         return url
     }
 
-    private static func exportExcelCompatibleSync(cases: [SurgicalCaseDTO], includeLearning: Bool, includeOutcomes: Bool) throws -> URL {
+    private static func exportExcelCompatibleSync(
+        cases: [SurgicalCaseDTO],
+        includeLearning: Bool,
+        includeOutcomes: Bool,
+        redactPatientIDs: Bool,
+        preset: ExportViewModel.AccreditationPreset
+    ) throws -> URL {
         // Excel opens CSV; we add a UTF-8 BOM for better compatibility.
-        let csvURL = try exportCSVSync(cases: cases, includeLearning: includeLearning, includeOutcomes: includeOutcomes)
+        let csvURL = try exportCSVSync(
+            cases: cases,
+            includeLearning: includeLearning,
+            includeOutcomes: includeOutcomes,
+            redactPatientIDs: redactPatientIDs,
+            preset: preset
+        )
         var data = Data([0xEF, 0xBB, 0xBF])
         data.append(try Data(contentsOf: csvURL))
         let url = FileManager.default.temporaryDirectory
@@ -117,28 +177,62 @@ enum ExportService {
         cases: [SurgicalCaseDTO],
         residentName: String,
         includeLearning: Bool,
-        includeOutcomes: Bool
+        includeOutcomes: Bool,
+        redactPatientIDs: Bool,
+        preset: ExportViewModel.AccreditationPreset
     ) throws -> URL {
         let pageRect = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let contentWidth = pageRect.width - 80
+        let bottomLimit = pageRect.height - 52
         let renderer = UIGraphicsPDFRenderer(bounds: pageRect)
+        let headerTitle = preset == .standard ? "Operome — Operative Logbook" : "Operome — \(preset.rawValue)"
+
         let data = renderer.pdfData { context in
+            var pageNumber = 0
             var y: CGFloat = 0
+
             func newPage() {
+                pageNumber += 1
                 context.beginPage()
-                y = 40
-                drawHeader(residentName: residentName, in: pageRect)
-                y = 90
+                drawHeader(title: headerTitle, residentName: residentName, in: pageRect)
+                drawFooter(pageNumber: pageNumber, in: pageRect)
+                y = 86
             }
 
             newPage()
 
             for (index, item) in cases.enumerated() {
-                let blockHeight = estimatedHeight(for: item, includeLearning: includeLearning, includeOutcomes: includeOutcomes)
-                if y + blockHeight > pageRect.height - 40 {
+                let block = buildCaseAttributedLines(
+                    item,
+                    index: index + 1,
+                    width: contentWidth,
+                    includeLearning: includeLearning,
+                    includeOutcomes: includeOutcomes,
+                    redactPatientIDs: redactPatientIDs
+                )
+                let neededHeight = block.reduce(0) { $0 + $1.height + $1.spacingAfter } + 14
+
+                if y + neededHeight > bottomLimit {
                     newPage()
                 }
-                y = drawCase(item, at: y, width: pageRect.width - 80, index: index + 1, includeLearning: includeLearning, includeOutcomes: includeOutcomes)
-                y += 16
+
+                for line in block {
+                    line.text.draw(
+                        with: CGRect(x: 40, y: y, width: contentWidth, height: line.height),
+                        options: [.usesLineFragmentOrigin, .usesFontLeading],
+                        context: nil
+                    )
+                    y += line.height + line.spacingAfter
+                }
+
+                // Subtle separator
+                let path = UIBezierPath()
+                path.move(to: CGPoint(x: 40, y: y + 4))
+                path.addLine(to: CGPoint(x: pageRect.width - 40, y: y + 4))
+                UIColor.separator.setStroke()
+                path.lineWidth = 0.5
+                path.stroke()
+                y += 14
             }
         }
 
@@ -148,16 +242,94 @@ enum ExportService {
         return url
     }
 
+    private static func exportPortfolioPDFSync(
+        cases: [SurgicalCaseDTO],
+        metrics: DashboardMetrics,
+        consultants: [NamedCount],
+        residentName: String
+    ) throws -> URL {
+        let pageRect = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let contentWidth = pageRect.width - 80
+        let bottomLimit = pageRect.height - 52
+        let renderer = UIGraphicsPDFRenderer(bounds: pageRect)
+
+        let procedureCounts = Dictionary(grouping: cases, by: \.procedureName)
+            .map { NamedCount(name: $0.key, count: $0.value.count) }
+            .filter { !$0.name.isEmpty }
+            .sorted { $0.count > $1.count }
+
+        let data = renderer.pdfData { context in
+            var pageNumber = 0
+            var y: CGFloat = 0
+
+            func newPage() {
+                pageNumber += 1
+                context.beginPage()
+                drawHeader(title: "Operome — Surgical Portfolio", residentName: residentName, in: pageRect)
+                drawFooter(pageNumber: pageNumber, in: pageRect)
+                y = 86
+            }
+
+            func drawText(_ text: String, font: UIFont, color: UIColor = .label, spacing: CGFloat = 6) {
+                let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+                let attr = NSAttributedString(string: text, attributes: attrs)
+                let height = ceil(attr.boundingRect(
+                    with: CGSize(width: contentWidth, height: .greatestFiniteMagnitude),
+                    options: [.usesLineFragmentOrigin, .usesFontLeading],
+                    context: nil
+                ).height)
+                if y + height > bottomLimit { newPage() }
+                attr.draw(with: CGRect(x: 40, y: y, width: contentWidth, height: height), options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
+                y += height + spacing
+            }
+
+            newPage()
+
+            drawText("ACGME-Style Role Summary", font: .systemFont(ofSize: 14, weight: .bold), spacing: 8)
+            drawText("Total Cases: \(metrics.totalCases)   ·   Operative Hours: \(DateFormatting.hours(metrics.totalOperativeHours))", font: .systemFont(ofSize: 11))
+            drawText("Observer / Scrubbed: \(metrics.scrubbedCases)   ·   Assistant: \(metrics.assistedCases)   ·   Primary / Independent: \(metrics.independentCases)", font: .systemFont(ofSize: 11), color: .secondaryLabel, spacing: 16)
+
+            drawText("Top Procedures", font: .systemFont(ofSize: 14, weight: .bold), spacing: 8)
+            for item in procedureCounts.prefix(25) {
+                drawText("• \(item.name) — \(item.count)", font: .systemFont(ofSize: 10.5), spacing: 4)
+            }
+
+            y += 12
+            drawText("Consultant Verification", font: .systemFont(ofSize: 14, weight: .bold), spacing: 10)
+            for consultant in consultants.prefix(8) {
+                if y + 54 > bottomLimit { newPage() }
+                drawText("\(consultant.name) (\(consultant.count) cases)", font: .systemFont(ofSize: 11, weight: .semibold), spacing: 18)
+                let line = UIBezierPath()
+                line.move(to: CGPoint(x: 40, y: y))
+                line.addLine(to: CGPoint(x: 280, y: y))
+                UIColor.secondaryLabel.setStroke()
+                line.lineWidth = 0.75
+                line.stroke()
+                y += 4
+                drawText("Signature & Date", font: .systemFont(ofSize: 9), color: .secondaryLabel, spacing: 12)
+            }
+        }
+
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Operome_Portfolio_\(Int(Date().timeIntervalSince1970)).pdf")
+        try data.write(to: url)
+        return url
+    }
+
     private static func csv(_ value: String) -> String {
-        let escaped = value.replacingOccurrences(of: "\"", with: "\"\"")
+        // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR)
+        var safe = value
+        if let first = safe.first, ["=", "+", "-", "@", "\t", "\r"].contains(first) {
+            safe = "'" + safe
+        }
+        let escaped = safe.replacingOccurrences(of: "\"", with: "\"\"")
         if escaped.contains(",") || escaped.contains("\n") || escaped.contains("\"") {
             return "\"\(escaped)\""
         }
         return escaped
     }
 
-    private static func drawHeader(residentName: String, in rect: CGRect) {
-        let title = "Operome — Operative Logbook"
+    private static func drawHeader(title: String, residentName: String, in rect: CGRect) {
         let subtitle = "\(residentName.isEmpty ? "Neurosurgery Resident" : residentName)  ·  \(DateFormatting.medium.string(from: .now))"
         let titleAttrs: [NSAttributedString.Key: Any] = [
             .font: UIFont.systemFont(ofSize: 18, weight: .bold),
@@ -167,66 +339,84 @@ enum ExportService {
             .font: UIFont.systemFont(ofSize: 11, weight: .regular),
             .foregroundColor: UIColor.secondaryLabel
         ]
-        (title as NSString).draw(at: CGPoint(x: 40, y: 36), withAttributes: titleAttrs)
-        (subtitle as NSString).draw(at: CGPoint(x: 40, y: 60), withAttributes: subAttrs)
+        (title as NSString).draw(at: CGPoint(x: 40, y: 34), withAttributes: titleAttrs)
+        (subtitle as NSString).draw(at: CGPoint(x: 40, y: 58), withAttributes: subAttrs)
     }
 
-    private static func estimatedHeight(for item: SurgicalCaseDTO, includeLearning: Bool, includeOutcomes: Bool) -> CGFloat {
-        var h: CGFloat = 88
-        if includeOutcomes { h += 18 }
-        if includeLearning { h += 36 }
-        if !item.diagnosis.isEmpty { h += 14 }
-        return h
-    }
-
-    @discardableResult
-    private static func drawCase(
-        _ item: SurgicalCaseDTO,
-        at y: CGFloat,
-        width: CGFloat,
-        index: Int,
-        includeLearning: Bool,
-        includeOutcomes: Bool
-    ) -> CGFloat {
-        var cursor = y
-        let bold: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 12, weight: .semibold)]
-        let regular: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 10)]
-        let secondary: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: 10),
+    private static func drawFooter(pageNumber: Int, in rect: CGRect) {
+        let footer = "Page \(pageNumber)"
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: UIFont.systemFont(ofSize: 9, weight: .regular),
             .foregroundColor: UIColor.secondaryLabel
         ]
+        (footer as NSString).draw(at: CGPoint(x: rect.width - 80, y: rect.height - 32), withAttributes: attrs)
+    }
 
-        let title = "\(index). \(item.procedureName) — \(item.diagnosis)"
-        (title as NSString).draw(in: CGRect(x: 40, y: cursor, width: width, height: 32), withAttributes: bold)
-        cursor += 20
+    private struct MeasuredLine {
+        let text: NSAttributedString
+        let height: CGFloat
+        let spacingAfter: CGFloat
+    }
+
+    private static func buildCaseAttributedLines(
+        _ item: SurgicalCaseDTO,
+        index: Int,
+        width: CGFloat,
+        includeLearning: Bool,
+        includeOutcomes: Bool,
+        redactPatientIDs: Bool
+    ) -> [MeasuredLine] {
+        var lines: [MeasuredLine] = []
+
+        func append(_ string: String, font: UIFont, color: UIColor = .label, spacing: CGFloat = 3) {
+            let attr = NSAttributedString(string: string, attributes: [.font: font, .foregroundColor: color])
+            let rect = attr.boundingRect(
+                with: CGSize(width: width, height: .greatestFiniteMagnitude),
+                options: [.usesLineFragmentOrigin, .usesFontLeading],
+                context: nil
+            )
+            lines.append(MeasuredLine(text: attr, height: ceil(rect.height), spacingAfter: spacing))
+        }
+
+        append("\(index). \(item.procedureName) — \(item.diagnosis)", font: .systemFont(ofSize: 11.5, weight: .semibold), spacing: 3)
 
         let meta = "\(DateFormatting.medium.string(from: item.date))  ·  \(item.hospital)  ·  \(item.role.rawValue)  ·  \(item.consultantName)  ·  \(DateFormatting.duration(minutes: item.durationMinutes))"
-        (meta as NSString).draw(in: CGRect(x: 40, y: cursor, width: width, height: 28), withAttributes: secondary)
-        cursor += 18
+        append(meta, font: .systemFont(ofSize: 9.5), color: .secondaryLabel, spacing: 3)
 
-        let ids = "Case \(item.caseNumber)  ·  UHID \(item.uhid)  ·  \(item.patientInitials)  ·  \(item.specialty.rawValue)  ·  \(item.urgency.rawValue)"
-        (ids as NSString).draw(in: CGRect(x: 40, y: cursor, width: width, height: 28), withAttributes: regular)
-        cursor += 16
+        let idText = redactPatientIDs
+            ? "Case \(item.caseNumber)  ·  \(item.specialty.rawValue)  ·  \(item.urgency.rawValue)"
+            : "Case \(item.caseNumber)  ·  UHID \(item.uhid)  ·  \(item.patientInitials)  ·  \(item.specialty.rawValue)  ·  \(item.urgency.rawValue)"
+        append(idText, font: .systemFont(ofSize: 9.5), spacing: 3)
 
         if includeOutcomes {
-            let outcome = "Outcome: \(item.outcome.rawValue)"
-            (outcome as NSString).draw(at: CGPoint(x: 40, y: cursor), withAttributes: regular)
-            cursor += 14
+            let comps = item.resolvedComplications.map(\.rawValue).joined(separator: ", ")
+            let outcomeText = comps.isEmpty ? "Outcome: \(item.outcome.rawValue)" : "Outcome: \(item.outcome.rawValue)  ·  Complications: \(comps)"
+            append(outcomeText, font: .systemFont(ofSize: 9.5), spacing: 3)
         }
 
         if includeLearning, !item.whatILearned.isEmpty {
-            let learn = "Learned: \(item.whatILearned)"
-            (learn as NSString).draw(in: CGRect(x: 40, y: cursor, width: width, height: 36), withAttributes: secondary)
-            cursor += 28
+            append("Learned: \(item.whatILearned)", font: .systemFont(ofSize: 9.5), color: .secondaryLabel, spacing: 3)
+        }
+        if includeLearning, !item.technicalPearls.isEmpty {
+            append("Pearls: \(item.technicalPearls)", font: .systemFont(ofSize: 9.5), color: .secondaryLabel, spacing: 3)
         }
 
-        return cursor
+        return lines
     }
 }
 
 enum BackupService {
     static let currentSchemaVersion = 2
     private static let supportedSchemaVersions: ClosedRange<Int> = 1...2
+    private static let lastBackupDateKey = "operome.backup.lastDate"
+
+    static var lastBackupDate: Date? {
+        UserDefaults.standard.object(forKey: lastBackupDateKey) as? Date
+    }
+
+    static func recordBackupDate(_ date: Date = .now) {
+        UserDefaults.standard.set(date, forKey: lastBackupDateKey)
+    }
 
     struct BackupPayload: Codable, Sendable {
         var schemaVersion: Int
@@ -248,6 +438,8 @@ enum BackupService {
         case unsupportedSchema(Int)
         case duplicateCaseIDs
         case invalidPayload(String)
+        case passphraseRequired
+        case decryptionFailed
 
         var errorDescription: String? {
             switch self {
@@ -257,15 +449,26 @@ enum BackupService {
                 return "Backup contains duplicate case IDs."
             case .invalidPayload(let message):
                 return message
+            case .passphraseRequired:
+                return "This backup is encrypted. Enter the backup passphrase to restore."
+            case .decryptionFailed:
+                return "Could not decrypt backup. Check your passphrase and try again."
             }
         }
+    }
+
+    private struct EncryptedBackupEnvelope: Codable {
+        var format: String
+        var version: Int
+        var sealedBase64: String
     }
 
     static func createLocalBackup(
         cases: [SurgicalCaseDTO],
         consultants: [ConsultantDTO],
         procedures: [ProcedureDTO],
-        preferences: ResidentPreferences
+        preferences: ResidentPreferences,
+        passphrase: String? = nil
     ) throws -> URL {
         let payload = BackupPayload(
             schemaVersion: currentSchemaVersion,
@@ -278,22 +481,43 @@ enum BackupService {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try encoder.encode(payload)
+        let rawData = try encoder.encode(payload)
+
+        let trimmedPass = passphrase?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let outputData: Data
+        let filename: String
+        if !trimmedPass.isEmpty {
+            let key = deriveKey(from: trimmedPass)
+            let sealed = try AES.GCM.seal(rawData, using: key)
+            guard let combined = sealed.combined else { throw BackupError.invalidPayload("Encryption failed.") }
+            let envelope = EncryptedBackupEnvelope(
+                format: "operome-encrypted-backup",
+                version: 1,
+                sealedBase64: combined.base64EncodedString()
+            )
+            outputData = try encoder.encode(envelope)
+            filename = "OperomeEncryptedBackup_\(Int(Date().timeIntervalSince1970)).json"
+        } else {
+            outputData = rawData
+            filename = "OperomeBackup_\(Int(Date().timeIntervalSince1970)).json"
+        }
+
         let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("OperomeBackup_\(Int(Date().timeIntervalSince1970)).json")
-        try data.write(to: url, options: [.atomic, .completeFileProtection])
+            .appendingPathComponent(filename)
+        try outputData.write(to: url, options: [.atomic, .completeFileProtection])
+        recordBackupDate()
         return url
     }
 
-    static func decodeBackup(from url: URL) async throws -> BackupPayload {
+    static func decodeBackup(from url: URL, passphrase: String? = nil) async throws -> BackupPayload {
         try await Task.detached(priority: .userInitiated) {
             let data = try Data(contentsOf: url)
-            return try decodeBackupData(data)
+            return try decodeBackupData(data, passphrase: passphrase)
         }.value
     }
 
-    static func previewBackup(from url: URL) async throws -> BackupPreview {
-        let payload = try await decodeBackup(from: url)
+    static func previewBackup(from url: URL, passphrase: String? = nil) async throws -> BackupPreview {
+        let payload = try await decodeBackup(from: url, passphrase: passphrase)
         try validate(payload)
         return BackupPreview(
             schemaVersion: payload.schemaVersion,
@@ -304,6 +528,11 @@ enum BackupService {
             includesPreferences: payload.preferences != nil,
             validationMessage: nil
         )
+    }
+
+    private static func deriveKey(from passphrase: String) -> SymmetricKey {
+        let digest = SHA256.hash(data: Data(passphrase.utf8))
+        return SymmetricKey(data: digest)
     }
 
     static func validate(_ payload: BackupPayload) throws {
@@ -319,9 +548,25 @@ enum BackupService {
         }
     }
 
-    private static func decodeBackupData(_ data: Data) throws -> BackupPayload {
+    private static func decodeBackupData(_ data: Data, passphrase: String?) throws -> BackupPayload {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
+
+        if let envelope = try? decoder.decode(EncryptedBackupEnvelope.self, from: data),
+           envelope.format == "operome-encrypted-backup" {
+            let trimmedPass = passphrase?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !trimmedPass.isEmpty else { throw BackupError.passphraseRequired }
+            guard let combined = Data(base64Encoded: envelope.sealedBase64) else {
+                throw BackupError.decryptionFailed
+            }
+            do {
+                let box = try AES.GCM.SealedBox(combined: combined)
+                let decrypted = try AES.GCM.open(box, using: deriveKey(from: trimmedPass))
+                return try decodeBackupData(decrypted, passphrase: nil)
+            } catch {
+                throw BackupError.decryptionFailed
+            }
+        }
 
         if let payload = try? decoder.decode(BackupPayload.self, from: data) {
             return payload

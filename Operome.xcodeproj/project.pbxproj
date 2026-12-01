@@ -23,12 +23,34 @@
 		591F99FE5BE5E5DB0C58CEF2 /* DashboardFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2E3F4A5B6C748D9E0F11223 /* DashboardFilter.swift */; };
 		592A00AF6CF6F6EC1A69DF03 /* FilteredCasesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3F4A5B6C7D849E0F123344 /* FilteredCasesView.swift */; };
 		64C522728AF745C1A6844E25 /* CaseRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = B480C4A9764843D7BFB118CA /* CaseRepository.swift */; };
+		AA1100010001000100010001 /* OperomeLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1100020001000100010001 /* OperomeLogger.swift */; };
+		AA1100010001000100010002 /* ICD10NeurosurgeryCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1100020001000100010002 /* ICD10NeurosurgeryCatalog.swift */; };
+		AA1100010001000100010003 /* PHIVaultService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1100020001000100010003 /* PHIVaultService.swift */; };
+		AA1100010001000100010004 /* BackgroundBackupScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1100020001000100010004 /* BackgroundBackupScheduler.swift */; };
+		AA1100010001000100010005 /* HistopathologyOCRService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1100020001000100010005 /* HistopathologyOCRService.swift */; };
+		AA1100010001000100010006 /* OperomeLiveActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1100020001000100010006 /* OperomeLiveActivityAttributes.swift */; };
+		AA1100010001000100010007 /* OTTimerService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1100020001000100010007 /* OTTimerService.swift */; };
+		AA1100010001000100010008 /* VisualNeuroPickers.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1100020001000100010008 /* VisualNeuroPickers.swift */; };
+		AA1100010001000100010009 /* LearningCurveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1100020001000100010009 /* LearningCurveView.swift */; };
+		BB2200010001000100010001 /* OperomeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB2200020001000100010001 /* OperomeTests.swift */; };
+		CC3300010001000100010001 /* OperomeWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC3300020001000100010001 /* OperomeWidgets.swift */; };
+		CC3300010001000100010002 /* OperomeLiveActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1100020001000100010006 /* OperomeLiveActivityAttributes.swift */; };
+		CC3300130001000100010001 /* OperomeWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = CC3300030001000100010001 /* OperomeWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		F1A2B3C4D5E6478901234511 /* RecentlyDeletedService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A2B3C4D5E6478901234512 /* RecentlyDeletedService.swift */; };
+		F1A2B3C4D5E6478901234513 /* RecentlyDeletedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A2B3C4D5E6478901234514 /* RecentlyDeletedView.swift */; };
+		F1A2B3C4D5E6478901234515 /* ConsultantHospitalProfilesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A2B3C4D5E6478901234516 /* ConsultantHospitalProfilesView.swift */; };
+		F1A2B3C4D5E6478901234509 /* OperomeAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A2B3C4D5E6478901234510 /* OperomeAppIntents.swift */; };
+		F1A2B3C4D5E6478901234501 /* AttachmentStorageService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A2B3C4D5E6478901234502 /* AttachmentStorageService.swift */; };
+		F1A2B3C4D5E6478901234503 /* AppLockService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A2B3C4D5E6478901234504 /* AppLockService.swift */; };
+		F1A2B3C4D5E6478901234505 /* PearlsReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A2B3C4D5E6478901234506 /* PearlsReviewView.swift */; };
+		F1A2B3C4D5E6478901234507 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A2B3C4D5E6478901234508 /* OnboardingView.swift */; };
 		65D633839B7856D2B7956F536 /* OperomeModelContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B591D5BA087595E8CFC229DB /* OperomeModelContainer.swift */; };
 		697E52081AE949DA8A1C436F /* AnalyticsEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DB95A11C69245C1B8E93F4D /* AnalyticsEngine.swift */; };
 		6B60D09E3F054977A102E190 /* MoreView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 058122146DBD4CE486B98D5B /* MoreView.swift */; };
 		720B4F903C064D9DBC9B61C1 /* ExportService.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD4DDAF67E9A4E8188A883A0 /* ExportService.swift */; };
 		7952269C769B458FB04D7FE5 /* CaseEditorViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDD8F0642BD044179D1EBD74 /* CaseEditorViewModel.swift */; };
 		8E4DABDCD8A04719A4328513 /* OperomeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFF20C9BC92840E886EB6920 /* OperomeApp.swift */; };
+		A1B2C3D4E5F6478901234567 /* HandoverOutboxService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5A6478901234568 /* HandoverOutboxService.swift */; };
 		A1B2C3D4E5F6478990ABCD01 /* CaseSearchFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F6478990ABCD0123 /* CaseSearchFilter.swift */; };
 		A1B2C3D4E5F6478990ABCD02 /* ResidentProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F6478990ABCD0234 /* ResidentProfileView.swift */; };
 		A1B2C3D4E5F6478990ABCD03 /* CaseMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F6478990ABCD0345 /* CaseMetrics.swift */; };
@@ -39,8 +61,12 @@
 		B188F147CF1049838C140BD8 /* Enums.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFA7C9088DAB4BC38D544C99 /* Enums.swift */; };
 		B9BCE36B635D4F19A548D44E /* AppStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0E27F9AD28C48288D07AB3A /* AppStore.swift */; };
 		BC75804AD0B44E27B75646B3 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AF7CC59E665549E7B8340F9C /* Assets.xcassets */; };
+		D1E2F3A4B5C6478901234570 /* SupabaseConfig.plist in Resources */ = {isa = PBXBuildFile; fileRef = E1F2A3B4C5D6478901234571 /* SupabaseConfig.plist */; };
 		D4E5F6A7B8C94D5E6F708192 /* ProcedureFormSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3D4E5F6A7B849D5E6F70819 /* ProcedureFormSheet.swift */; };
 		D81B3B6E35DC41048B74393F /* SurgicalCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = A04B08C00BF34472A8B67CBA /* SurgicalCase.swift */; };
+		E1A1B2C3D4E5467890120001 /* OperomeAIAnalyzer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A1B2C3D4E5467890120002 /* OperomeAIAnalyzer.swift */; };
+		E1A1B2C3D4E5467890120003 /* AnalyticsAIView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A1B2C3D4E5467890120004 /* AnalyticsAIView.swift */; };
+		E1A1B2C3D4E5467890120005 /* InteractiveAnatomyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A1B2C3D4E5467890120006 /* InteractiveAnatomyView.swift */; };
 		F1A2B3C4D5E6478990ABCDEF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6478990ABCDEF /* LaunchScreen.storyboard */; };
 		FB85BA500B794EE6A6D5387F /* StatisticsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E4F3DED4A0D49BFBE2C7FA9 /* StatisticsView.swift */; };
 		FF9703BEFF3A43C6B6EB45EE /* ExportPortfolioViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0FC29200FBC47699103E3EB /* ExportPortfolioViews.swift */; };
@@ -62,6 +88,7 @@
 		A0FC29200FBC47699103E3EB /* ExportPortfolioViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportPortfolioViews.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6478990ABCDEF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
 		AF7CC59E665549E7B8340F9C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		B1C2D3E4F5A6478901234568 /* HandoverOutboxService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandoverOutboxService.swift; sourceTree = "<group>"; };
 		B2C3D4E5F6478990ABCD0123 /* CaseSearchFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaseSearchFilter.swift; sourceTree = "<group>"; };
 		B2C3D4E5F6478990ABCD0234 /* ResidentProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResidentProfileView.swift; sourceTree = "<group>"; };
 		B2C3D4E5F6478990ABCD0345 /* CaseMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaseMetrics.swift; sourceTree = "<group>"; };
@@ -69,6 +96,28 @@
 		B2C3D4E5F6478990ABCD0567 /* OperomeSchemaMigration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OperomeSchemaMigration.swift; sourceTree = "<group>"; };
 		B2C3D4E5F6478990ABCD0678 /* PersistenceMapping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceMapping.swift; sourceTree = "<group>"; };
 		B480C4A9764843D7BFB118CA /* CaseRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaseRepository.swift; sourceTree = "<group>"; };
+		AA1100020001000100010001 /* OperomeLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Diagnostics/OperomeLogger.swift; sourceTree = "<group>"; };
+		AA1100020001000100010002 /* ICD10NeurosurgeryCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ICD10NeurosurgeryCatalog.swift; sourceTree = "<group>"; };
+		AA1100020001000100010003 /* PHIVaultService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Security/PHIVaultService.swift; sourceTree = "<group>"; };
+		AA1100020001000100010004 /* BackgroundBackupScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Backup/BackgroundBackupScheduler.swift; sourceTree = "<group>"; };
+		AA1100020001000100010005 /* HistopathologyOCRService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistopathologyOCRService.swift; sourceTree = "<group>"; };
+		AA1100020001000100010006 /* OperomeLiveActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OTTimer/OperomeLiveActivityAttributes.swift; sourceTree = "<group>"; };
+		AA1100020001000100010007 /* OTTimerService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OTTimer/OTTimerService.swift; sourceTree = "<group>"; };
+		AA1100020001000100010008 /* VisualNeuroPickers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components/VisualNeuroPickers.swift; sourceTree = "<group>"; };
+		AA1100020001000100010009 /* LearningCurveView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Analytics/LearningCurveView.swift; sourceTree = "<group>"; };
+		BB2200020001000100010001 /* OperomeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OperomeTests.swift; sourceTree = "<group>"; };
+		BB2200030001000100010001 /* OperomeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = OperomeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		CC3300020001000100010001 /* OperomeWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OperomeWidgets.swift; sourceTree = "<group>"; };
+		CC3300020001000100010002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		CC3300030001000100010001 /* OperomeWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = OperomeWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		F1A2B3C4D5E6478901234512 /* RecentlyDeletedService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentlyDeletedService.swift; sourceTree = "<group>"; };
+		F1A2B3C4D5E6478901234514 /* RecentlyDeletedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Settings/RecentlyDeletedView.swift; sourceTree = "<group>"; };
+		F1A2B3C4D5E6478901234516 /* ConsultantHospitalProfilesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Portfolio/ConsultantHospitalProfilesView.swift; sourceTree = "<group>"; };
+		F1A2B3C4D5E6478901234510 /* OperomeAppIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OperomeAppIntents.swift; sourceTree = "<group>"; };
+		F1A2B3C4D5E6478901234502 /* AttachmentStorageService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttachmentStorageService.swift; sourceTree = "<group>"; };
+		F1A2B3C4D5E6478901234504 /* AppLockService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Security/AppLockService.swift; sourceTree = "<group>"; };
+		F1A2B3C4D5E6478901234506 /* PearlsReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Portfolio/PearlsReviewView.swift; sourceTree = "<group>"; };
+		F1A2B3C4D5E6478901234508 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Onboarding/OnboardingView.swift; sourceTree = "<group>"; };
 		B4E7DE825BDA45BA8DE21F20 /* SearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchView.swift; sourceTree = "<group>"; };
 		B591D5BA087595E8CFC229DB /* OperomeModelContainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OperomeModelContainer.swift; sourceTree = "<group>"; };
 		B936EC5EE3914095877A13E9 /* SearchExportViewModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchExportViewModels.swift; sourceTree = "<group>"; };
@@ -82,6 +131,10 @@
 		D3F4A5B6C7D849E0F123344 /* FilteredCasesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilteredCasesView.swift; sourceTree = "<group>"; };
 		DC226F1E64EE4C6ABE2518B1 /* CaseEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaseEditorView.swift; sourceTree = "<group>"; };
 		DD4DDAF67E9A4E8188A883A0 /* ExportService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportService.swift; sourceTree = "<group>"; };
+		E1A1B2C3D4E5467890120002 /* OperomeAIAnalyzer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OperomeAIAnalyzer.swift; sourceTree = "<group>"; };
+		E1A1B2C3D4E5467890120004 /* AnalyticsAIView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalyticsAIView.swift; sourceTree = "<group>"; };
+		E1A1B2C3D4E5467890120006 /* InteractiveAnatomyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InteractiveAnatomyView.swift; sourceTree = "<group>"; };
+		E1F2A3B4C5D6478901234571 /* SupabaseConfig.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = SupabaseConfig.plist; sourceTree = "<group>"; };
 		E77C555EE8D84DA88B7B8A3B /* SharedComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedComponents.swift; sourceTree = "<group>"; };
 		EDD8F0642BD044179D1EBD74 /* CaseEditorViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaseEditorViewModel.swift; sourceTree = "<group>"; };
 		EFA7C9088DAB4BC38D544C99 /* Enums.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Enums.swift; sourceTree = "<group>"; };
@@ -111,6 +164,7 @@
 			isa = PBXGroup;
 			children = (
 				CFF20C9BC92840E886EB6920 /* OperomeApp.swift */,
+				F1A2B3C4D5E6478901234510 /* OperomeAppIntents.swift */,
 				5A91121E182445E684B0E569 /* RootTabView.swift */,
 			);
 			path = App;
@@ -128,6 +182,8 @@
 			isa = PBXGroup;
 			children = (
 				F0DEE48927EC43B1978CB58B /* AnalyticsView.swift */,
+				E1A1B2C3D4E5467890120004 /* AnalyticsAIView.swift */,
+				E1A1B2C3D4E5467890120006 /* InteractiveAnatomyView.swift */,
 			);
 			path = Analytics;
 			sourceTree = "<group>";
@@ -144,6 +200,8 @@
 			isa = PBXGroup;
 			children = (
 				CDE8D3441312489A941D722D /* Operome.app */,
+				BB2200030001000100010001 /* OperomeTests.xctest */,
+				CC3300030001000100010001 /* OperomeWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -205,7 +263,12 @@
 			isa = PBXGroup;
 			children = (
 				9DB95A11C69245C1B8E93F4D /* AnalyticsEngine.swift */,
+				E1A1B2C3D4E5467890120002 /* OperomeAIAnalyzer.swift */,
 				B480C4A9764843D7BFB118CA /* CaseRepository.swift */,
+				AA1100020001000100010005 /* HistopathologyOCRService.swift */,
+				F1A2B3C4D5E6478901234512 /* RecentlyDeletedService.swift */,
+				F1A2B3C4D5E6478901234502 /* AttachmentStorageService.swift */,
+				B1C2D3E4F5A6478901234568 /* HandoverOutboxService.swift */,
 				B591D5BA087595E8CFC229DB /* OperomeModelContainer.swift */,
 				B2C3D4E5F6478990ABCD0567 /* OperomeSchemaMigration.swift */,
 				B2C3D4E5F6478990ABCD0678 /* PersistenceMapping.swift */,
@@ -236,6 +299,8 @@
 			children = (
 				6DD384DB6BFC415E8E4FB0CD /* Operome */,
 				2AC0B4783D1447349C815B33 /* Products */,
+				BB2200110001000100010001 /* OperomeTests */,
+				CC3300110001000100010001 /* OperomeWidgets */,
 			);
 			sourceTree = "<group>";
 		};
@@ -243,6 +308,7 @@
 			isa = PBXGroup;
 			children = (
 				AF7CC59E665549E7B8340F9C /* Assets.xcassets */,
+				E1F2A3B4C5D6478901234571 /* SupabaseConfig.plist */,
 				A1B2C3D4E5F6478990ABCDEF /* LaunchScreen.storyboard */,
 				2CC6A5C89A4B4612A683E995 /* Info.plist */,
 			);
@@ -253,6 +319,7 @@
 			isa = PBXGroup;
 			children = (
 				3429635DA41548FC9BE804CA /* DTOs.swift */,
+				AA1100020001000100010002 /* ICD10NeurosurgeryCatalog.swift */,
 				EFA7C9088DAB4BC38D544C99 /* Enums.swift */,
 				A04B08C00BF34472A8B67CBA /* SurgicalCase.swift */,
 			);
@@ -276,6 +343,12 @@
 				70ED2F36663340FEABD70DB7 /* Components */,
 				F7E5AA7E530A462596901507 /* Dashboard */,
 				2A3CECD60E0C4DDFA986663D /* Export */,
+				AA1100020001000100010008 /* VisualNeuroPickers.swift */,
+				AA1100020001000100010009 /* LearningCurveView.swift */,
+				F1A2B3C4D5E6478901234514 /* RecentlyDeletedView.swift */,
+				F1A2B3C4D5E6478901234516 /* ConsultantHospitalProfilesView.swift */,
+				F1A2B3C4D5E6478901234506 /* PearlsReviewView.swift */,
+				F1A2B3C4D5E6478901234508 /* OnboardingView.swift */,
 				892DCD0ED4C54F1B8C131967 /* Search */,
 				C7A7756E7D80404DB359489F /* Settings */,
 				20F2ACB352A04DDC8AEBC69B /* Statistics */,
@@ -299,6 +372,12 @@
 				549B336C6C994143893F30B4 /* Export */,
 				11E560652648407C8829879F /* Notifications */,
 				6DDA8F4E9310400A9245FDD2 /* Persistence */,
+				AA1100020001000100010001 /* OperomeLogger.swift */,
+				AA1100020001000100010003 /* PHIVaultService.swift */,
+				AA1100020001000100010004 /* BackgroundBackupScheduler.swift */,
+				AA1100020001000100010006 /* OperomeLiveActivityAttributes.swift */,
+				AA1100020001000100010007 /* OTTimerService.swift */,
+				F1A2B3C4D5E6478901234504 /* AppLockService.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -312,6 +391,23 @@
 			path = Dashboard;
 			sourceTree = "<group>";
 		};
+		BB2200110001000100010001 /* OperomeTests */ = {
+			isa = PBXGroup;
+			children = (
+				BB2200020001000100010001 /* OperomeTests.swift */,
+			);
+			path = OperomeTests;
+			sourceTree = "<group>";
+		};
+		CC3300110001000100010001 /* OperomeWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				CC3300020001000100010001 /* OperomeWidgets.swift */,
+				CC3300020001000100010002 /* Info.plist */,
+			);
+			path = OperomeWidgets;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -322,15 +418,48 @@
 				806D6DA262E64C4F9DFAD6FF /* Sources */,
 				A89B02CEA7094ACAB3059091 /* Frameworks */,
 				A6D96143C1B2430CB7632B64 /* Resources */,
+				CC3300120001000100010001 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				CC3300090001000100010001 /* PBXTargetDependency */,
 			);
 			name = Operome;
 			productName = Operome;
 			productReference = CDE8D3441312489A941D722D /* Operome.app */;
 			productType = "com.apple.product-type.application";
+		};
+		BB2200040001000100010001 /* OperomeTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BB2200060001000100010001 /* Build configuration list for PBXNativeTarget "OperomeTests" */;
+			buildPhases = (
+				BB2200050001000100010001 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				BB2200090001000100010001 /* PBXTargetDependency */,
+			);
+			name = OperomeTests;
+			productName = OperomeTests;
+			productReference = BB2200030001000100010001 /* OperomeTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		CC3300040001000100010001 /* OperomeWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CC3300060001000100010001 /* Build configuration list for PBXNativeTarget "OperomeWidgets" */;
+			buildPhases = (
+				CC3300050001000100010001 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = OperomeWidgets;
+			productName = OperomeWidgets;
+			productReference = CC3300030001000100010001 /* OperomeWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -361,6 +490,8 @@
 			projectRoot = "";
 			targets = (
 				899CBA35A429451292CA1EA5 /* Operome */,
+				BB2200040001000100010001 /* OperomeTests */,
+				CC3300040001000100010001 /* OperomeWidgets */,
 			);
 		};
 /* End PBXProject section */
@@ -371,6 +502,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				BC75804AD0B44E27B75646B3 /* Assets.xcassets in Resources */,
+				D1E2F3A4B5C6478901234570 /* SupabaseConfig.plist in Resources */,
 				F1A2B3C4D5E6478990ABCDEF /* LaunchScreen.storyboard in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -387,10 +519,28 @@
 				28A1D9BA7E484A419754DEEB /* DTOs.swift in Sources */,
 				B188F147CF1049838C140BD8 /* Enums.swift in Sources */,
 				D81B3B6E35DC41048B74393F /* SurgicalCase.swift in Sources */,
+				AA1100010001000100010001 /* OperomeLogger.swift in Sources */,
+				AA1100010001000100010002 /* ICD10NeurosurgeryCatalog.swift in Sources */,
+				AA1100010001000100010003 /* PHIVaultService.swift in Sources */,
+				AA1100010001000100010004 /* BackgroundBackupScheduler.swift in Sources */,
+				AA1100010001000100010005 /* HistopathologyOCRService.swift in Sources */,
+				AA1100010001000100010006 /* OperomeLiveActivityAttributes.swift in Sources */,
+				AA1100010001000100010007 /* OTTimerService.swift in Sources */,
+				AA1100010001000100010008 /* VisualNeuroPickers.swift in Sources */,
+				AA1100010001000100010009 /* LearningCurveView.swift in Sources */,
 				720B4F903C064D9DBC9B61C1 /* ExportService.swift in Sources */,
 				AFF4CE51540C49619DFA488B /* NotificationService.swift in Sources */,
 				697E52081AE949DA8A1C436F /* AnalyticsEngine.swift in Sources */,
 				64C522728AF745C1A6844E25 /* CaseRepository.swift in Sources */,
+				F1A2B3C4D5E6478901234511 /* RecentlyDeletedService.swift in Sources */,
+				F1A2B3C4D5E6478901234513 /* RecentlyDeletedView.swift in Sources */,
+				F1A2B3C4D5E6478901234515 /* ConsultantHospitalProfilesView.swift in Sources */,
+				F1A2B3C4D5E6478901234509 /* OperomeAppIntents.swift in Sources */,
+				F1A2B3C4D5E6478901234501 /* AttachmentStorageService.swift in Sources */,
+				F1A2B3C4D5E6478901234503 /* AppLockService.swift in Sources */,
+				F1A2B3C4D5E6478901234505 /* PearlsReviewView.swift in Sources */,
+				F1A2B3C4D5E6478901234507 /* OnboardingView.swift in Sources */,
+				A1B2C3D4E5F6478901234567 /* HandoverOutboxService.swift in Sources */,
 				65D633839B7856D2B7956F536 /* OperomeModelContainer.swift in Sources */,
 				233B3074E15D423883219785 /* SeedData.swift in Sources */,
 				590E88ECD4AD4D4CAF47BED1 /* Formatters.swift in Sources */,
@@ -400,6 +550,9 @@
 				7952269C769B458FB04D7FE5 /* CaseEditorViewModel.swift in Sources */,
 				0F10F341448942499C3DD3F6 /* SearchExportViewModels.swift in Sources */,
 				08E5209DDD824B6BB2FDCE6D /* AnalyticsView.swift in Sources */,
+				E1A1B2C3D4E5467890120003 /* AnalyticsAIView.swift in Sources */,
+				E1A1B2C3D4E5467890120005 /* InteractiveAnatomyView.swift in Sources */,
+				E1A1B2C3D4E5467890120001 /* OperomeAIAnalyzer.swift in Sources */,
 				19E81D1DE6F642FCBAC99089 /* CaseDetailView.swift in Sources */,
 				458808AD118F4D78A57B58C8 /* CaseEditorView.swift in Sources */,
 				0CC1701E7F4D40988AE719DF /* SharedComponents.swift in Sources */,
@@ -420,7 +573,69 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		BB2200050001000100010001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BB2200010001000100010001 /* OperomeTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CC3300050001000100010001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CC3300010001000100010001 /* OperomeWidgets.swift in Sources */,
+				CC3300010001000100010002 /* OperomeLiveActivityAttributes.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+
+/* Begin PBXCopyFilesBuildPhase section */
+		CC3300120001000100010001 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				CC3300130001000100010001 /* OperomeWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXContainerItemProxy section */
+		BB2200100001000100010001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = EB855222720247579D61A5D4 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 899CBA35A429451292CA1EA5;
+			remoteInfo = Operome;
+		};
+		CC3300100001000100010001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = EB855222720247579D61A5D4 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CC3300040001000100010001;
+			remoteInfo = OperomeWidgets;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXTargetDependency section */
+		BB2200090001000100010001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 899CBA35A429451292CA1EA5 /* Operome */;
+			targetProxy = BB2200100001000100010001 /* PBXContainerItemProxy */;
+		};
+		CC3300090001000100010001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CC3300040001000100010001 /* OperomeWidgets */;
+			targetProxy = CC3300100001000100010001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		0B01CDAE0CE54CD6AACEA245 /* Release */ = {
@@ -435,8 +650,10 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Operome/Resources/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Operome;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.medical";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -464,8 +681,10 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Operome/Resources/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Operome;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.medical";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -585,6 +804,72 @@
 			};
 			name = Release;
 		};
+		BB2200070001000100010001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.operome.app.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Operome.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Operome";
+			};
+			name = Debug;
+		};
+		BB2200080001000100010001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.operome.app.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Operome.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Operome";
+			};
+			name = Release;
+		};
+		CC3300070001000100010001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = OperomeWidgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.operome.app.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		CC3300080001000100010001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = OperomeWidgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.operome.app.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -602,6 +887,24 @@
 			buildConfigurations = (
 				4EE211D7FA834DB3979955E4 /* Debug */,
 				9CCB89CED3254A878F68B758 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		BB2200060001000100010001 /* Build configuration list for PBXNativeTarget "OperomeTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BB2200070001000100010001 /* Debug */,
+				BB2200080001000100010001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CC3300060001000100010001 /* Build configuration list for PBXNativeTarget "OperomeWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CC3300070001000100010001 /* Debug */,
+				CC3300080001000100010001 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

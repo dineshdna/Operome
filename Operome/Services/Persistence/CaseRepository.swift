@@ -1,21 +1,43 @@
 import Foundation
 import SwiftData
 
+@ModelActor
+actor BackgroundCaseActor {
+    func fetchAllCases() throws -> [SurgicalCaseDTO] {
+        let descriptor = FetchDescriptor<SurgicalCase>(
+            sortBy: [SortDescriptor(\.date, order: .reverse)]
+        )
+        return try modelContext.fetch(descriptor).map(CaseDTOMapper.dto)
+    }
+
+    func fetchCases(offset: Int, limit: Int) throws -> [SurgicalCaseDTO] {
+        var descriptor = FetchDescriptor<SurgicalCase>(
+            sortBy: [SortDescriptor(\.date, order: .reverse)]
+        )
+        descriptor.fetchOffset = max(0, offset)
+        descriptor.fetchLimit = max(1, limit)
+        return try modelContext.fetch(descriptor).map(CaseDTOMapper.dto)
+    }
+}
+
 @MainActor
 final class SwiftDataCaseRepository: CaseRepositoryProtocol {
     private let modelContext: ModelContext
+    private let backgroundActor: BackgroundCaseActor
 
     init(modelContext: ModelContext) {
         self.modelContext = modelContext
+        self.backgroundActor = BackgroundCaseActor(modelContainer: modelContext.container)
     }
 
     // MARK: - Cases
 
     func fetchAllCases() async throws -> [SurgicalCaseDTO] {
-        let descriptor = FetchDescriptor<SurgicalCase>(
-            sortBy: [SortDescriptor(\.date, order: .reverse)]
-        )
-        return try modelContext.fetch(descriptor).map(CaseDTOMapper.dto)
+        try await backgroundActor.fetchAllCases()
+    }
+
+    func fetchCases(offset: Int, limit: Int) async throws -> [SurgicalCaseDTO] {
+        try await backgroundActor.fetchCases(offset: offset, limit: limit)
     }
 
     func saveCase(_ dto: SurgicalCaseDTO) async throws {
@@ -41,6 +63,15 @@ final class SwiftDataCaseRepository: CaseRepositoryProtocol {
             try modelContext.save()
             try recomputeUsageCounts()
         }
+    }
+
+    func deleteAllCases() async throws {
+        let existing = try modelContext.fetch(FetchDescriptor<SurgicalCase>())
+        for item in existing {
+            modelContext.delete(item)
+        }
+        try modelContext.save()
+        try recomputeUsageCounts()
     }
 
     // MARK: - Consultants

@@ -129,24 +129,26 @@ enum SeedData {
     ]
 
     @MainActor
-    static func seedIfNeeded(context: ModelContext) {
+    static func seedIfNeeded(context: ModelContext, includeDemoCases: Bool = true) {
         seedDefaultProcedures(context: context)
-
-        let consultantCount = (try? context.fetchCount(FetchDescriptor<Consultant>())) ?? 0
-        if consultantCount == 0 {
-            for name in sampleConsultants {
-                context.insert(Consultant(name: name, isCustom: false))
-            }
-        }
 
         let prefsCount = (try? context.fetchCount(FetchDescriptor<AppPreferences>())) ?? 0
         if prefsCount == 0 {
             context.insert(AppPreferences(defaultHospital: "University Neurosurgery Centre", residentName: "Resident"))
         }
 
-        let caseCount = (try? context.fetchCount(FetchDescriptor<SurgicalCase>())) ?? 0
-        if caseCount == 0 {
-            seedDemoCases(context: context)
+        if includeDemoCases {
+            let consultantCount = (try? context.fetchCount(FetchDescriptor<Consultant>())) ?? 0
+            if consultantCount == 0 {
+                for name in sampleConsultants {
+                    context.insert(Consultant(name: name, isCustom: false))
+                }
+            }
+
+            let caseCount = (try? context.fetchCount(FetchDescriptor<SurgicalCase>())) ?? 0
+            if caseCount == 0 {
+                seedDemoCases(context: context)
+            }
         }
 
         try? context.save()

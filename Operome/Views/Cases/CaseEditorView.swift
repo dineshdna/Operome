@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 import UniformTypeIdentifiers
 
 struct CaseEditorView: View {
@@ -11,32 +12,83 @@ struct CaseEditorView: View {
     @State private var showConsultantPicker = false
     @State private var showAddConsultant = false
     @State private var newConsultantName = ""
+    @State private var aiQuickNote = ""
+    @State private var pathologySnippet = ""
+    @State private var isRunningAI = false
+    @State private var isEnrichingHandover = false
+    @State private var isExtractingPathology = false
+    @State private var aiError: String?
+    @State private var showDiscardConfirm = false
+    @State private var showSpinalPicker = false
+    @State private var showGradingSheet = false
+    @State private var showICD10Picker = false
+    @State private var selectedPhotoItems: [PhotosPickerItem] = []
+    @State private var pathologyPhotoItem: PhotosPickerItem?
+    @State private var isScanningPathologyPhoto = false
+    @State private var attachments: [StoredCaseAttachment] = []
+    @State private var otTimer = OTTimerService.shared
 
-    init(existing: SurgicalCaseDTO? = nil) {
-        _viewModel = State(initialValue: CaseEditorViewModel(existing: existing))
+    private let handoverCaseID: UUID?
+
+    init(
+        existing: SurgicalCaseDTO? = nil,
+        handoverCaseID: UUID? = nil,
+        preset: CaseEditorPreset = .standard
+    ) {
+        self.handoverCaseID = handoverCaseID
+        _viewModel = State(initialValue: CaseEditorViewModel(existing: existing, preset: preset))
     }
 
     var body: some View {
         NavigationStack {
             Form {
+                entryModeSection
+                otTimerSection
+                aiAssistSection
                 basicDetailsSection
                 specialtySection
                 roleSection
                 consultantSection
                 operativeSection
-                equipmentSection
-                pathologySection
-                outcomeSection
-                followUpSection
-                learningSection
-                tagsSection
+                if viewModel.entryMode == .full {
+                    equipmentSection
+                    pathologySection
+                    outcomeSection
+                    followUpSection
+                    learningSection
+                    attachmentsSection
+                    tagsSection
+                } else {
+                    Section {
+                        Button {
+                            withAnimation {
+                                viewModel.entryMode = .full
+                            }
+                        } label: {
+                            Label("Show Equipment, Pathology, Outcomes & Photos", systemImage: "slider.horizontal.3")
+                        }
+                    }
+                }
             }
             .navigationTitle(viewModel.navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        if viewModel.hasUnsavedChanges {
+                            showDiscardConfirm = true
+                        } else {
+                            dismiss()
+                        }
+                    }
                 }
+            }
+            .confirmationDialog("Discard unsaved changes?", isPresented: $showDiscardConfirm, titleVisibility: .visible) {
+                Button("Discard Changes", role: .destructive) { dismiss() }
+                Button("Keep Editing", role: .cancel) {}
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                stickyMiniHeader
             }
             .safeAreaInset(edge: .bottom) {
                 saveFooter
@@ -56,6 +108,15 @@ struct CaseEditorView: View {
                     viewModel.applyConsultant(name)
                 }
             }
+            .sheet(isPresented: $showSpinalPicker) {
+                SpinalLevelPickerSheet(spinalLevel: $viewModel.draft.spinalLevel)
+            }
+            .sheet(isPresented: $showGradingSheet) {
+                NeuroGradingSheet(gradingSummary: $viewModel.draft.gradingSummary)
+            }
+            .sheet(isPresented: $showICD10Picker) {
+                ICD10PickerSheet(selectedCode: $viewModel.draft.icd10Code)
+            }
             .alert("Add Consultant", isPresented: $showAddConsultant) {
                 TextField("Consultant name", text: $newConsultantName)
                 Button("Add") {
@@ -74,10 +135,49 @@ struct CaseEditorView: View {
                         ? "University Neurosurgery Centre"
                         : defaultHospital
                 }
+                if viewModel.draft.consultantName.isEmpty && !store.preferences.defaultConsultant.isEmpty {
+                    viewModel.draft.consultantName = store.preferences.defaultConsultant
+                }
+                if viewModel.draft.procedureName.isEmpty, let defaultRole = store.preferences.defaultRole {
+                    viewModel.draft.role = defaultRole
+                }
                 if viewModel.draft.caseNumber.isEmpty {
                     viewModel.draft.caseNumber = store.nextCaseNumberSuggestion()
                 }
-                dictation.requestAuthorization()
+                attachments = AttachmentStorageService.attachments(for: viewModel.draft.id)
+            }
+            .onChange(of: selectedPhotoItems) { _, items in
+                guard !items.isEmpty else { return }
+                Task {
+                    for item in items {
+                        if let data = try? await item.loadTransferable(type: Data.self) {
+                            _ = try? AttachmentStorageService.saveImageData(data, for: viewModel.draft.id)
+                        }
+                    }
+                    attachments = AttachmentStorageService.attachments(for: viewModel.draft.id)
+                    viewModel.draft.attachmentCount = attachments.count
+                    selectedPhotoItems = []
+                }
+            }
+            .onChange(of: pathologyPhotoItem) { _, item in
+                guard let item else { return }
+                Task {
+                    isScanningPathologyPhoto = true
+                    defer {
+                        isScanningPathologyPhoto = false
+                        // Immediately discard photo reference so nothing is stored on disk
+                        pathologyPhotoItem = nil
+                    }
+                    if let data = try? await item.loadTransferable(type: Data.self) {
+                        do {
+                            let result = try await HistopathologyOCRService.extractPathology(fromImageData: data)
+                            viewModel.applyPathologyExtraction(result.extraction)
+                            store.showToast("Pathology extracted & photo discarded")
+                        } catch {
+                            aiError = error.localizedDescription
+                        }
+                    }
+                }
             }
             .onChange(of: dictation.transcript) { _, newValue in
                 viewModel.replaceDictation(newValue)
@@ -86,6 +186,134 @@ struct CaseEditorView: View {
     }
 
     // MARK: - Sections
+
+    private var entryModeSection: some View {
+        Section {
+            Picker("Entry Mode", selection: $viewModel.entryMode) {
+                ForEach(CaseEditorViewModel.EntryMode.allCases) { mode in
+                    Text(mode.rawValue).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+
+            if viewModel.canShowRepeatLastCase, let lastCase = store.cases.first {
+                Button {
+                    viewModel.applyTemplateFromLastCase(lastCase)
+                } label: {
+                    Label("Repeat Last Case (\(lastCase.procedureName))", systemImage: "doc.on.doc")
+                        .font(.subheadline)
+                }
+            }
+
+            if handoverCaseID != nil,
+               !viewModel.draft.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Button {
+                    Task { await runHandoverEnrichment() }
+                } label: {
+                    HStack {
+                        if isEnrichingHandover {
+                            ProgressView()
+                                .controlSize(.small)
+                        } else {
+                            Image(systemName: "sparkles")
+                        }
+                        Text(isEnrichingHandover ? "Extracting Handover Findings…" : "Auto-fill from Handover Findings")
+                    }
+                    .font(.subheadline.weight(.medium))
+                }
+                .disabled(isEnrichingHandover)
+            }
+        }
+    }
+
+    private var aiAssistSection: some View {
+        Section {
+            TextField("Paste or dictate a quick case summary…", text: $aiQuickNote, axis: .vertical)
+                .lineLimit(2...4)
+
+            HStack(spacing: 12) {
+                Button {
+                    Task { await runAutoFill() }
+                } label: {
+                    Label("Auto-Fill Fields", systemImage: "sparkles")
+                }
+                .disabled(isRunningAI || aiQuickNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                Spacer()
+
+                Button {
+                    Task { await runTagAndPolish() }
+                } label: {
+                    Label("Tag & Polish", systemImage: "tag")
+                }
+                .disabled(isRunningAI || (viewModel.draft.procedureName.isEmpty && viewModel.draft.whatILearned.isEmpty && viewModel.draft.notes.isEmpty))
+            }
+            .font(.subheadline.weight(.medium))
+
+            if isRunningAI {
+                ProgressView("Analyzing on-device…")
+                    .font(.caption)
+            }
+            if let aiError {
+                Text(aiError)
+                    .font(.caption)
+                    .foregroundStyle(OperomeTheme.danger)
+            }
+        } header: {
+            Label("On-Device AI Assist", systemImage: "sparkles")
+        }
+    }
+
+    private func runAutoFill() async {
+        isRunningAI = true
+        aiError = nil
+        defer { isRunningAI = false }
+        do {
+            let extraction = try await OperomeAIAnalyzer.shared.parseDictationToCase(aiQuickNote)
+            viewModel.applyAIExtraction(extraction)
+        } catch {
+            aiError = error.localizedDescription
+        }
+    }
+
+    private func runTagAndPolish() async {
+        isRunningAI = true
+        aiError = nil
+        defer { isRunningAI = false }
+        do {
+            let suggestion = try await OperomeAIAnalyzer.shared.suggestTagsAndPolishNotes(for: viewModel.draft)
+            viewModel.applyAITagAndNoteSuggestion(suggestion)
+        } catch {
+            aiError = error.localizedDescription
+        }
+    }
+
+    private var stickyMiniHeader: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 8) {
+                Text(viewModel.draft.procedureName.isEmpty ? "Untitled Case" : viewModel.draft.procedureName)
+                    .font(.caption.weight(.bold))
+                    .lineLimit(1)
+                Spacer()
+                Text("\(DateFormatting.dayMonth.string(from: viewModel.draft.date)) · \(viewModel.draft.role.shortName)")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            HStack(spacing: 8) {
+                ProgressView(value: Double(viewModel.essentialCompletedCount), total: 4)
+                    .tint(viewModel.essentialCompletedCount == 4 ? .green : OperomeTheme.accent)
+                Text("Essential \(viewModel.essentialCompletedCount)/4 · Optional \(viewModel.optionalCompletedCount)/7")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, OperomeTheme.screenPadding)
+        .padding(.vertical, 8)
+        .background(.ultraThinMaterial)
+        .overlay(alignment: .bottom) {
+            Divider()
+        }
+    }
 
     private var saveFooter: some View {
         Button {
@@ -117,6 +345,9 @@ struct CaseEditorView: View {
             DatePicker("Date", selection: $viewModel.draft.date, displayedComponents: [.date, .hourAndMinute])
                 .fontDesign(.monospaced)
             TextField("Hospital", text: $viewModel.draft.hospital)
+            if viewModel.isHospitalMissing {
+                inlineRequiredHint("Hospital is required")
+            }
             TextField("OT Number", text: $viewModel.draft.otNumber)
                 .fontDesign(.monospaced)
             TextField("Case Number", text: $viewModel.draft.caseNumber)
@@ -131,6 +362,21 @@ struct CaseEditorView: View {
             }
             TextField("Diagnosis", text: $viewModel.draft.diagnosis, axis: .vertical)
                 .lineLimit(2...4)
+            if viewModel.isDiagnosisMissing {
+                inlineRequiredHint("Diagnosis is required")
+            }
+            Button {
+                showICD10Picker = true
+            } label: {
+                HStack {
+                    Text("ICD-10 Code")
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    Text(viewModel.draft.icd10Code.isEmpty ? "Select" : viewModel.draft.icd10Code)
+                        .foregroundStyle(viewModel.draft.icd10Code.isEmpty ? .secondary : OperomeTheme.accent)
+                        .lineLimit(1)
+                }
+            }
             HStack {
                 TextField("Procedure Performed", text: $viewModel.draft.procedureName)
                 Button {
@@ -138,6 +384,9 @@ struct CaseEditorView: View {
                 } label: {
                     Image(systemName: "list.bullet.rectangle")
                 }
+            }
+            if viewModel.isProcedureMissing {
+                inlineRequiredHint("Procedure is required")
             }
             if !store.recentProcedures.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -240,21 +489,127 @@ struct CaseEditorView: View {
         }
     }
 
+    private var otTimerSection: some View {
+        Section {
+            if otTimer.isRunning {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Label(otTimer.formattedElapsed, systemImage: "timer")
+                            .font(.title3.weight(.bold).monospacedDigit())
+                            .foregroundStyle(OperomeTheme.accent)
+                        Spacer()
+                        Text(otTimer.currentMilestone.rawValue)
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(OperomeTheme.accent.opacity(0.14), in: Capsule())
+                            .foregroundStyle(OperomeTheme.accent)
+                    }
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(OTTimerService.Milestone.allCases) { milestone in
+                                Button(milestone.rawValue) {
+                                    otTimer.stampMilestone(milestone)
+                                    Haptics.light()
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.mini)
+                                .tint(otTimer.currentMilestone == milestone ? OperomeTheme.accent : .secondary)
+                            }
+                        }
+                    }
+
+                    HStack(spacing: 10) {
+                        Button(otTimer.isPaused ? "Resume" : "Pause") {
+                            otTimer.isPaused ? otTimer.resume() : otTimer.pause()
+                        }
+                        .buttonStyle(.bordered)
+
+                        Button("Stop & Apply Duration") {
+                            let mins = otTimer.stopAndReturnMinutes()
+                            viewModel.draft.durationMinutes = mins
+                            Haptics.success()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(OperomeTheme.accent)
+                    }
+                }
+                .padding(.vertical, 4)
+            } else {
+                Button {
+                    otTimer.start(
+                        procedureName: viewModel.draft.procedureName,
+                        specialty: viewModel.draft.specialty.rawValue
+                    )
+                    Haptics.light()
+                } label: {
+                    Label("Start Live OT Timer (Dynamic Island)", systemImage: "stopwatch")
+                        .font(.subheadline.weight(.medium))
+                }
+            }
+        } header: {
+            OperomeFormSectionHeader(title: "Live OT Timer", systemImage: "stopwatch")
+        }
+    }
+
     private var operativeSection: some View {
         Section {
             TextField("Approach", text: $viewModel.draft.approach)
+            CranialApproachPickerRow(approach: $viewModel.draft.approach)
             TextField("Position", text: $viewModel.draft.position)
             Picker("Side", selection: $viewModel.draft.side) {
                 ForEach(OperativeSide.allCases) { Text($0.rawValue).tag($0) }
             }
-            Stepper(
-                "Duration: \(DateFormatting.duration(minutes: viewModel.draft.durationMinutes))",
-                value: $viewModel.draft.durationMinutes,
-                in: 0...1440,
-                step: 15
-            )
+            HStack {
+                Text("Duration")
+                Spacer()
+                Picker("Hours", selection: Binding(
+                    get: { viewModel.draft.durationMinutes / 60 },
+                    set: { viewModel.draft.durationMinutes = ($0 * 60) + (viewModel.draft.durationMinutes % 60) }
+                )) {
+                    ForEach(0..<24, id: \.self) { h in
+                        Text("\(h) h").tag(h)
+                    }
+                }
+                .pickerStyle(.menu)
+                Picker("Minutes", selection: Binding(
+                    get: { (viewModel.draft.durationMinutes % 60) / 5 * 5 },
+                    set: { viewModel.draft.durationMinutes = (viewModel.draft.durationMinutes / 60) * 60 + $0 }
+                )) {
+                    ForEach(Array(stride(from: 0, through: 55, by: 5)), id: \.self) { m in
+                        Text("\(m) m").tag(m)
+                    }
+                }
+                .pickerStyle(.menu)
+            }
+            if viewModel.isDurationMissing {
+                inlineRequiredHint("Duration must be greater than 0")
+            }
             Stepper("Blood loss: \(viewModel.draft.bloodLossML) mL", value: $viewModel.draft.bloodLossML, in: 0...10000, step: 50)
-            TextField("Spinal Level", text: $viewModel.draft.spinalLevel)
+            Button {
+                showSpinalPicker = true
+            } label: {
+                HStack {
+                    Text("Spinal Level")
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    Text(viewModel.draft.spinalLevel.isEmpty ? "Tap to select (C0–S1)" : viewModel.draft.spinalLevel)
+                        .foregroundStyle(viewModel.draft.spinalLevel.isEmpty ? .secondary : OperomeTheme.accent)
+                }
+            }
+            Button {
+                showGradingSheet = true
+            } label: {
+                HStack {
+                    Text("Neurosurgical Grading")
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    Text(viewModel.draft.gradingSummary.isEmpty ? "Simpson, EOR, Hunt & Hess…" : viewModel.draft.gradingSummary)
+                        .foregroundStyle(viewModel.draft.gradingSummary.isEmpty ? .secondary : OperomeTheme.accent)
+                        .lineLimit(1)
+                }
+            }
             TextField("Navigation System", text: $viewModel.draft.navigationSystem)
             TextField("Implants Used", text: $viewModel.draft.implantsUsed)
             TextField("Shunt Valve", text: $viewModel.draft.shuntValve)
@@ -267,20 +622,98 @@ struct CaseEditorView: View {
 
     private var equipmentSection: some View {
         Section {
-            Toggle("Microscope", isOn: $viewModel.draft.microscopeUsed)
-            Toggle("Neuronavigation", isOn: $viewModel.draft.neuronavigationUsed)
-            Toggle("Ultrasound", isOn: $viewModel.draft.ultrasoundUsed)
-            Toggle("Neurophysiology Monitoring", isOn: $viewModel.draft.neurophysiologyMonitoring)
-            Toggle("Fluoroscopy", isOn: $viewModel.draft.fluoroscopyUsed)
-            Toggle("Endoscope", isOn: $viewModel.draft.endoscopeUsed)
-            Toggle("Robot Assisted", isOn: $viewModel.draft.robotAssisted)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 8)], spacing: 8) {
+                equipmentChip("Microscope", systemImage: "eye", isOn: $viewModel.draft.microscopeUsed)
+                equipmentChip("Navigation", systemImage: "location.north.circle", isOn: $viewModel.draft.neuronavigationUsed)
+                equipmentChip("Endoscope", systemImage: "camera.aperture", isOn: $viewModel.draft.endoscopeUsed)
+                equipmentChip("IOM", systemImage: "waveform.path.ecg", isOn: $viewModel.draft.neurophysiologyMonitoring)
+                equipmentChip("Fluoroscopy", systemImage: "rays", isOn: $viewModel.draft.fluoroscopyUsed)
+                equipmentChip("Ultrasound", systemImage: "dot.radiowaves.left.and.right", isOn: $viewModel.draft.ultrasoundUsed)
+                equipmentChip("Robot", systemImage: "cpu", isOn: $viewModel.draft.robotAssisted)
+            }
+            .padding(.vertical, 4)
         } header: {
             OperomeFormSectionHeader(title: "Equipment & Adjuncts", systemImage: "cpu")
         }
     }
 
+    private func equipmentChip(_ title: String, systemImage: String, isOn: Binding<Bool>) -> some View {
+        Button {
+            isOn.wrappedValue.toggle()
+            Haptics.light()
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: systemImage)
+                    .font(.caption.weight(.semibold))
+                Text(title)
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity)
+            .background(
+                isOn.wrappedValue ? OperomeTheme.accent.opacity(0.18) : Color.secondary.opacity(0.08),
+                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(isOn.wrappedValue ? OperomeTheme.accent.opacity(0.45) : Color.clear, lineWidth: 1)
+            }
+            .foregroundStyle(isOn.wrappedValue ? OperomeTheme.accent : .primary)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func inlineRequiredHint(_ text: String) -> some View {
+        Label(text, systemImage: "exclamationmark.circle.fill")
+            .font(.caption)
+            .foregroundStyle(OperomeTheme.danger)
+    }
+
     private var pathologySection: some View {
         Section {
+            PhotosPicker(
+                selection: $pathologyPhotoItem,
+                matching: .images
+            ) {
+                HStack(spacing: 8) {
+                    if isScanningPathologyPhoto {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: "doc.viewfinder")
+                            .foregroundStyle(OperomeTheme.accent)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(isScanningPathologyPhoto ? "Reading Histopathology Photo…" : "Scan Histopathology Photo (Auto-Deletes)")
+                            .font(.subheadline.weight(.medium))
+                        Text("Extracts diagnosis, WHO grade & molecular markers, then deletes the photo.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .disabled(isScanningPathologyPhoto)
+
+            VStack(alignment: .leading, spacing: 8) {
+                TextField("Paste pathology snippet to auto-fill…", text: $pathologySnippet, axis: .vertical)
+                    .lineLimit(2...5)
+                Button {
+                    Task { await runPathologyExtraction() }
+                } label: {
+                    HStack(spacing: 6) {
+                        if isExtractingPathology {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Image(systemName: "sparkles")
+                        }
+                        Text(isExtractingPathology ? "Extracting…" : "Extract Pathology & WHO Grade")
+                    }
+                    .font(.caption.weight(.semibold))
+                }
+                .disabled(isExtractingPathology || pathologySnippet.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
             TextField("Final Pathology", text: $viewModel.draft.finalPathology, axis: .vertical)
             Picker("WHO Grade", selection: $viewModel.draft.whoGrade) {
                 ForEach(WHOGrade.allCases) { Text($0.rawValue).tag($0) }
@@ -454,28 +887,112 @@ struct CaseEditorView: View {
     }
 
     private func dictationField(_ title: String, text: Binding<String>, field: CaseEditorViewModel.DictationField) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let isFieldRecording = dictation.isRecording && viewModel.activeDictationField == field
+        return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(title)
                 Spacer()
+                if isFieldRecording {
+                    HStack(spacing: 4) {
+                        Image(systemName: "waveform")
+                            .symbolEffect(.variableColor.iterative)
+                        Text("Listening…")
+                            .font(.caption2.weight(.bold))
+                    }
+                    .foregroundStyle(OperomeTheme.danger)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(OperomeTheme.danger.opacity(0.12), in: Capsule())
+                }
                 Button {
-                    if dictation.isRecording && viewModel.activeDictationField == field {
+                    if isFieldRecording {
                         dictation.stop()
                         viewModel.isListening = false
                         viewModel.activeDictationField = nil
                     } else {
                         viewModel.activeDictationField = field
                         viewModel.isListening = true
-                        try? dictation.start()
+                        Task {
+                            try? await dictation.start()
+                        }
                         Haptics.light()
                     }
                 } label: {
-                    Image(systemName: dictation.isRecording && viewModel.activeDictationField == field ? "stop.circle.fill" : "mic.circle")
-                        .foregroundStyle(dictation.isRecording && viewModel.activeDictationField == field ? OperomeTheme.danger : OperomeTheme.accent)
+                    Image(systemName: isFieldRecording ? "stop.circle.fill" : "mic.circle")
+                        .foregroundStyle(isFieldRecording ? OperomeTheme.danger : OperomeTheme.accent)
                 }
             }
             TextField(title, text: text, axis: .vertical)
                 .lineLimit(3...8)
+        }
+    }
+
+    private var attachmentsSection: some View {
+        Section("Images & Scans") {
+            PhotosPicker(
+                selection: $selectedPhotoItems,
+                maxSelectionCount: 6,
+                matching: .images
+            ) {
+                Label("Attach CT / MRI / Intra-op Photos", systemImage: "photo.on.rectangle.angled")
+            }
+
+            if !attachments.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(attachments) { attachment in
+                            if let uiImage = UIImage(contentsOfFile: attachment.url.path) {
+                                ZStack(alignment: .topTrailing) {
+                                    Image(uiImage: uiImage)
+                                        .resizable()
+                                        .scaledToFill()
+                                        .frame(width: 84, height: 84)
+                                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                                    Button {
+                                        AttachmentStorageService.delete(attachment)
+                                        attachments = AttachmentStorageService.attachments(for: viewModel.draft.id)
+                                        viewModel.draft.attachmentCount = attachments.count
+                                    } label: {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .foregroundStyle(.white, OperomeTheme.danger)
+                                    }
+                                    .offset(x: 4, y: -4)
+                                }
+                            }
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+        }
+    }
+
+    private func runHandoverEnrichment() async {
+        isEnrichingHandover = true
+        aiError = nil
+        defer { isEnrichingHandover = false }
+        do {
+            let enrichment = try await OperomeAIAnalyzer.shared.enrichHandoverFindings(
+                viewModel.draft.notes,
+                procedureName: viewModel.draft.procedureName
+            )
+            viewModel.applyHandoverEnrichment(enrichment)
+        } catch {
+            aiError = error.localizedDescription
+        }
+    }
+
+    private func runPathologyExtraction() async {
+        isExtractingPathology = true
+        aiError = nil
+        defer { isExtractingPathology = false }
+        do {
+            let extracted = try await OperomeAIAnalyzer.shared.extractPathology(from: pathologySnippet)
+            viewModel.applyPathologyExtraction(extracted)
+            pathologySnippet = ""
+        } catch {
+            aiError = error.localizedDescription
         }
     }
 
@@ -486,6 +1003,10 @@ struct CaseEditorView: View {
         let succeeded = await store.save(viewModel.draft)
         viewModel.isSaving = false
         if succeeded {
+            if let handoverCaseID {
+                store.markHandoverCaseImported(handoverCaseID)
+            }
+            store.showToast("Case saved")
             dismiss()
         }
     }

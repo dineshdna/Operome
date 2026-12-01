@@ -20,6 +20,11 @@ enum DashboardFilter: Hashable, Identifiable {
     case role(SurgicalRole)
     case month(Date)
     case year(Int)
+    case pendingPathology
+    case pendingFollowUp
+    case starred
+    case complications
+    case outcome(OutcomeDestination)
 
     var id: String {
         switch self {
@@ -42,6 +47,11 @@ enum DashboardFilter: Hashable, Identifiable {
         case .role(let role): return "role-\(role.rawValue)"
         case .month(let date): return "month-\(date.timeIntervalSince1970)"
         case .year(let year): return "year-\(year)"
+        case .pendingPathology: return "pending-pathology"
+        case .pendingFollowUp: return "pending-followup"
+        case .starred: return "starred"
+        case .complications: return "complications"
+        case .outcome(let outcome): return "outcome-\(outcome.rawValue)"
         }
     }
 
@@ -67,6 +77,11 @@ enum DashboardFilter: Hashable, Identifiable {
         case .month(let date):
             return DateFormatting.monthYear.string(from: date)
         case .year(let year): return "\(year)"
+        case .pendingPathology: return "Pending Pathology"
+        case .pendingFollowUp: return "Due for Follow-Up"
+        case .starred: return "Starred Cases"
+        case .complications: return "Complications"
+        case .outcome(let outcome): return outcome.rawValue
         }
     }
 
@@ -79,6 +94,11 @@ enum DashboardFilter: Hashable, Identifiable {
         case .scrubbed, .assisted, .independent, .observer, .role:
             return "Filtered by surgical role"
         case .consultant: return "Filtered by consultant"
+        case .pendingPathology: return "Tumor or biopsy cases without final pathology"
+        case .pendingFollowUp: return "Cases 30+ days old without follow-up recorded"
+        case .starred: return "Memorable and starred cases"
+        case .complications: return "Cases with recorded complications"
+        case .outcome: return "Filtered by post-op destination"
         }
     }
 
@@ -133,6 +153,16 @@ enum DashboardFilter: Hashable, Identifiable {
             return interval.contains(item.date)
         case .year(let year):
             return calendar.component(.year, from: item.date) == year
+        case .pendingPathology:
+            return CaseMetrics.isPendingPathology(item)
+        case .pendingFollowUp:
+            return CaseMetrics.isPendingFollowUp(item, now: now)
+        case .starred:
+            return item.isStarred
+        case .complications:
+            return item.hasComplicationFlag
+        case .outcome(let outcome):
+            return item.outcome == outcome
         }
     }
 

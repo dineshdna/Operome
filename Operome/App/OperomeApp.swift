@@ -4,19 +4,100 @@ import SwiftData
 @main
 struct OperomeApp: App {
     @State private var bootstrap = AppBootstrap()
+    @State private var appLock = AppLockService.shared
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         OperomeModelContainer.prepareStore()
+        BackgroundBackupScheduler.register { [bootstrap] in
+            await MainActor.run {
+                guard let store = bootstrap.store else { return }
+                BackgroundBackupScheduler.writeRollingAutoBackup(
+                    cases: store.cases,
+                    consultants: store.consultants,
+                    procedures: store.procedures,
+                    preferences: store.preferences
+                )
+            }
+        }
+        BackgroundBackupScheduler.scheduleNextWeeklyBackup()
     }
 
     var body: some Scene {
         WindowGroup {
-            bootstrap.rootView
-                .tint(OperomeTheme.accent)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .task {
-                    await bootstrap.startIfNeeded()
+            ZStack {
+                bootstrap.rootView
+                    .tint(OperomeTheme.accent)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                if appLock.isEnabled && (!appLock.isUnlocked || scenePhase != .active) {
+                    appLockOverlay
                 }
+            }
+            .task {
+                await bootstrap.startIfNeeded()
+                if appLock.isEnabled && !appLock.isUnlocked {
+                    await appLock.unlock()
+                }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background {
+                    appLock.lockIfNeeded()
+                } else if phase == .active {
+                    Task {
+                        if appLock.isEnabled && !appLock.isUnlocked {
+                            await appLock.unlock()
+                        }
+                        await bootstrap.store?.refreshHandoverOutbox()
+                    }
+                }
+            }
+            .onOpenURL { url in
+                guard url.scheme?.lowercased() == "operome" else { return }
+                switch url.host?.lowercased() {
+                case "new-case":
+                    OperomeIntentCoordinator.shared.pendingDraft = SurgicalCaseDTO.blank(
+                        hospital: bootstrap.store?.preferences.defaultHospital ?? ""
+                    )
+                case "quick-emergency":
+                    var draft = SurgicalCaseDTO.blank(
+                        hospital: bootstrap.store?.preferences.defaultHospital ?? ""
+                    )
+                    draft.urgency = .emergency
+                    draft.specialty = .trauma
+                    OperomeIntentCoordinator.shared.pendingDraft = draft
+                default:
+                    break
+                }
+            }
+        }
+    }
+
+    private var appLockOverlay: some View {
+        ZStack {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .ignoresSafeArea()
+
+            VStack(spacing: 16) {
+                Image(systemName: "lock.shield.fill")
+                    .font(.system(size: 44))
+                    .foregroundStyle(OperomeTheme.accent)
+                Text("Operome Locked")
+                    .font(.title3.weight(.bold))
+                if let error = appLock.lastError {
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 32)
+                }
+                Button("Unlock with Face ID / Passcode") {
+                    Task { await appLock.unlock() }
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(OperomeTheme.accent)
+            }
         }
     }
 }
@@ -30,14 +111,30 @@ final class AppBootstrap {
     private(set) var storeRecoveryError: StoreOpenError?
     private(set) var recoveryExportURL: URL?
     private(set) var recoveryStatusMessage: String?
+    private(set) var needsOnboarding = false
     private var didStart = false
+
+    private static let onboardingKey = "operome.onboarding.completed"
 
     @ViewBuilder
     var rootView: some View {
         if let container, let store {
-            RootTabView()
-                .environment(store)
-                .modelContainer(container)
+            if needsOnboarding {
+                OnboardingView { name, year, hospital, includeDemo in
+                    await self.completeOnboarding(
+                        name: name,
+                        year: year,
+                        hospital: hospital,
+                        includeDemo: includeDemo,
+                        container: container,
+                        store: store
+                    )
+                }
+            } else {
+                RootTabView()
+                    .environment(store)
+                    .modelContainer(container)
+            }
         } else if let storeRecoveryError {
             storeRecoveryView(storeRecoveryError)
         } else if let errorMessage {
@@ -59,15 +156,43 @@ final class AppBootstrap {
             self.store = store
             self.storeRecoveryError = nil
 
-            Task {
-                SeedData.seedIfNeeded(context: container.mainContext)
-                await store.refresh()
+            let existingCount = (try? container.mainContext.fetchCount(FetchDescriptor<SurgicalCase>())) ?? 0
+            let completed = UserDefaults.standard.bool(forKey: Self.onboardingKey) || existingCount > 0
+            if existingCount > 0 {
+                UserDefaults.standard.set(true, forKey: Self.onboardingKey)
+            }
+            self.needsOnboarding = !completed
+
+            if completed {
+                Task {
+                    SeedData.seedIfNeeded(context: container.mainContext, includeDemoCases: true)
+                    await store.refresh()
+                }
             }
         } catch let error as StoreOpenError {
             storeRecoveryError = error
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    func completeOnboarding(
+        name: String,
+        year: String,
+        hospital: String,
+        includeDemo: Bool,
+        container: ModelContainer,
+        store: AppStore
+    ) async {
+        SeedData.seedIfNeeded(context: container.mainContext, includeDemoCases: includeDemo)
+        await store.refresh()
+        var prefs = store.preferences
+        if !name.isEmpty { prefs.residentName = name }
+        if !year.isEmpty { prefs.residencyYear = year }
+        if !hospital.isEmpty { prefs.defaultHospital = hospital }
+        await store.savePreferences(prefs)
+        UserDefaults.standard.set(true, forKey: Self.onboardingKey)
+        needsOnboarding = false
     }
 
     func exportStoreForRecovery() {

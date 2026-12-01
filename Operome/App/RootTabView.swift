@@ -3,6 +3,8 @@ import UIKit
 
 struct RootTabView: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var intentCoordinator = OperomeIntentCoordinator.shared
 
     init() {
         configureTabBarAppearance()
@@ -10,7 +12,9 @@ struct RootTabView: View {
 
     var body: some View {
         Group {
-            if #available(iOS 18.0, *) {
+            if horizontalSizeClass == .regular {
+                splitWorkspaceView
+            } else if #available(iOS 18.0, *) {
                 modernTabView
             } else {
                 compactTabView
@@ -26,6 +30,47 @@ struct RootTabView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: store.errorMessage)
+        .overlay(alignment: .bottom) {
+            if let toast = store.toastMessage {
+                OperomeToastBanner(message: toast)
+                    .padding(.bottom, 58)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: store.toastMessage)
+        .sheet(item: $intentCoordinator.pendingDraft) { draft in
+            CaseEditorView(existing: draft)
+        }
+    }
+
+    private var splitWorkspaceView: some View {
+        @Bindable var store = store
+        return NavigationSplitView {
+            List(AppTab.allCases, selection: Binding<AppTab?>(
+                get: { store.selectedTab },
+                set: { if let newTab = $0 { store.selectedTab = newTab } }
+            )) { tab in
+                Label(tab.title, systemImage: tab.symbol)
+                    .tag(tab)
+            }
+            .navigationTitle("Operome")
+        } detail: {
+            switch store.selectedTab {
+            case .dashboard:
+                DashboardView()
+            case .timeline:
+                TimelineView()
+            case .analytics:
+                AnalyticsView()
+            case .statistics:
+                NavigationStack {
+                    StatisticsView()
+                }
+            case .search:
+                SearchView()
+            }
+        }
+        .tint(OperomeTheme.accent)
     }
 
     @available(iOS 18.0, *)
@@ -44,8 +89,10 @@ struct RootTabView: View {
                 AnalyticsView()
             }
 
-            Tab(AppTab.more.title, systemImage: AppTab.more.symbol, value: AppTab.more) {
-                MoreView()
+            Tab(AppTab.statistics.title, systemImage: AppTab.statistics.symbol, value: AppTab.statistics) {
+                NavigationStack {
+                    StatisticsView()
+                }
             }
 
             Tab(value: AppTab.search, role: .search) {
@@ -72,14 +119,16 @@ struct RootTabView: View {
                 .tabItem { tabLabel(for: .search) }
                 .tag(AppTab.search)
 
-            MoreView()
-                .tabItem { tabLabel(for: .more) }
-                .tag(AppTab.more)
+            NavigationStack {
+                StatisticsView()
+            }
+                .tabItem { tabLabel(for: .statistics) }
+                .tag(AppTab.statistics)
         }
         .tint(OperomeTheme.accent)
         .onAppear {
             if store.selectedTab == .analytics {
-                store.selectedTab = .more
+                store.selectedTab = .statistics
             }
         }
     }

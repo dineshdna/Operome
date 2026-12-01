@@ -1,7 +1,49 @@
 import SwiftUI
+import Observation
+
+enum OperomeAccentOption: String, CaseIterable, Identifiable {
+    case classic = "Classic Blue"
+    case teal = "Surgical Teal"
+    case amber = "Clinical Amber"
+    case indigo = "Neuro Indigo"
+    case crimson = "Crimson"
+    case graphite = "Graphite"
+
+    var id: String { rawValue }
+
+    var color: Color {
+        switch self {
+        case .classic: return Color.operomeAccent
+        case .teal: return Color.operomeTeal
+        case .amber: return Color.operomeAmber
+        case .indigo: return Color(red: 0.48, green: 0.34, blue: 0.86)
+        case .crimson: return Color.crimson
+        case .graphite: return Color(red: 0.34, green: 0.38, blue: 0.44)
+        }
+    }
+}
+
+@Observable
+final class ThemeSettings: @unchecked Sendable {
+    static let shared = ThemeSettings()
+    private static let key = "operome.theme.accent"
+
+    var selectedAccent: OperomeAccentOption {
+        didSet {
+            UserDefaults.standard.set(selectedAccent.rawValue, forKey: Self.key)
+        }
+    }
+
+    var accentColor: Color { selectedAccent.color }
+
+    private init() {
+        let raw = UserDefaults.standard.string(forKey: Self.key) ?? ""
+        self.selectedAccent = OperomeAccentOption(rawValue: raw) ?? .classic
+    }
+}
 
 enum OperomeTheme {
-    static let accent = Color.operomeAccent
+    static var accent: Color { ThemeSettings.shared.accentColor }
     static let secondaryAccent = Color.operomeTeal
     static let danger = Color.crimson
 
@@ -16,7 +58,8 @@ enum OperomeTheme {
 
     static let heroTitle: Font = .title2.weight(.bold)
     static let cardTitle: Font = .headline.weight(.semibold)
-    static let metricNumber: Font = .system(size: 34, weight: .bold, design: .rounded)
+    static let bodyText: Font = .subheadline
+    static let metricNumber: Font = .system(.largeTitle, design: .rounded).weight(.bold)
     static let metricNumberCompact: Font = .system(.title2, design: .rounded).weight(.bold)
     static let captionLabel: Font = .caption.weight(.semibold)
 
@@ -68,6 +111,59 @@ struct OperomeSearchBar: View {
     }
 }
 
+struct OperomeToastBanner: View {
+    let message: String
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.white)
+            Text(message)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .lineLimit(2)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(OperomeTheme.accent.gradient, in: Capsule())
+        .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+    }
+}
+
+struct OperomeFloatingAddButton: View {
+    let onNewCase: () -> Void
+    let onQuickEmergency: () -> Void
+
+    var body: some View {
+        Menu {
+            Button {
+                Haptics.light()
+                onNewCase()
+            } label: {
+                Label("New Case", systemImage: "plus.circle")
+            }
+
+            Button {
+                Haptics.light()
+                onQuickEmergency()
+            } label: {
+                Label("Quick Emergency", systemImage: "bolt.fill")
+            }
+        } label: {
+            Image(systemName: "plus")
+                .font(.title2.weight(.bold))
+                .foregroundStyle(.white)
+                .frame(width: 56, height: 56)
+                .background(OperomeTheme.accent.gradient, in: Circle())
+                .shadow(color: OperomeTheme.accent.opacity(0.35), radius: 12, y: 6)
+        }
+        .accessibilityLabel("Add new case")
+    }
+}
+
 struct ProfileAvatarView: View {
     let name: String
     var size: CGFloat = 40
@@ -113,28 +209,25 @@ struct GlassCard<Content: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
                 RoundedRectangle(cornerRadius: OperomeTheme.cardRadius, style: .continuous)
-                    .fill(.ultraThinMaterial)
+                    .fill(Color(.secondarySystemGroupedBackground))
                     .overlay {
                         if let backgroundTint {
                             RoundedRectangle(cornerRadius: OperomeTheme.cardRadius, style: .continuous)
-                                .fill(backgroundTint.opacity(0.08))
+                                .fill(backgroundTint.opacity(colorScheme == .dark ? 0.16 : 0.08))
                         }
                     }
                     .overlay {
                         RoundedRectangle(cornerRadius: OperomeTheme.cardRadius, style: .continuous)
                             .strokeBorder(
-                                LinearGradient(
-                                    colors: [
-                                        .white.opacity(colorScheme == .dark ? 0.18 : 0.55),
-                                        .white.opacity(colorScheme == .dark ? 0.04 : 0.12)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
+                                (backgroundTint ?? Color.secondary).opacity(
+                                    backgroundTint != nil
+                                        ? (colorScheme == .dark ? 0.30 : 0.22)
+                                        : (colorScheme == .dark ? 0.24 : 0.14)
                                 ),
-                                lineWidth: 1
+                                lineWidth: 0.8
                             )
                     }
-                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.35 : 0.08), radius: 16, y: 8)
+                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.20 : 0.04), radius: 6, y: 2)
             }
     }
 }
@@ -164,6 +257,7 @@ struct MetricTile: View {
                 }
                 Text(value)
                     .font(OperomeTheme.metricNumberCompact)
+                    .monospacedDigit()
                     .contentTransition(.numericText())
                 Text(title)
                     .font(OperomeTheme.captionLabel)
@@ -236,7 +330,11 @@ struct SpecialtyChip: View {
             .symbolRenderingMode(.hierarchical)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(specialty.tint.opacity(0.15), in: Capsule())
+            .background(specialty.tint.opacity(0.14), in: Capsule())
+            .overlay {
+                Capsule()
+                    .strokeBorder(specialty.tint.opacity(0.28), lineWidth: 0.8)
+            }
             .foregroundStyle(specialty.tint)
     }
 }
@@ -246,11 +344,19 @@ struct RoleBadge: View {
 
     var body: some View {
         Label(role.shortName, systemImage: role.symbol)
+            .labelStyle(.titleAndIcon)
             .font(.caption2.weight(.bold))
             .symbolRenderingMode(.hierarchical)
+            .foregroundStyle(.primary)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(.thinMaterial, in: Capsule())
+            .background(Color(.tertiarySystemFill), in: Capsule())
+            .overlay {
+                Capsule()
+                    .strokeBorder(Color.secondary.opacity(0.24), lineWidth: 0.8)
+            }
     }
 }
 
@@ -260,7 +366,9 @@ struct UrgencyBadge: View {
     var body: some View {
         Text(urgency.rawValue.uppercased())
             .font(.caption2.weight(.bold))
-            .tracking(0.6)
+            .tracking(0.5)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .foregroundStyle(urgency == .emergency ? Color.white : Color.primary)
@@ -515,38 +623,18 @@ extension View {
             .scrollContentBackground(.hidden)
             .listRowBackground(
                 RoundedRectangle(cornerRadius: OperomeTheme.compactRadius, style: .continuous)
-                    .fill(.ultraThinMaterial)
+                    .fill(Color(.secondarySystemGroupedBackground))
             )
     }
 }
 
 private struct ScreenBackgroundModifier: ViewModifier {
-    @Environment(\.colorScheme) private var colorScheme
-
     func body(content: Content) -> some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background {
-                ZStack {
-                    LinearGradient(
-                        colors: colorScheme == .dark
-                            ? [Color(red: 0.05, green: 0.08, blue: 0.12), Color(red: 0.08, green: 0.12, blue: 0.16)]
-                            : [Color(red: 0.93, green: 0.96, blue: 0.98), Color(red: 0.96, green: 0.97, blue: 0.99)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                    Circle()
-                        .fill(OperomeTheme.accent.opacity(colorScheme == .dark ? 0.18 : 0.12))
-                        .frame(width: 280, height: 280)
-                        .blur(radius: 60)
-                        .offset(x: 140, y: -180)
-                    Circle()
-                        .fill(OperomeTheme.secondaryAccent.opacity(colorScheme == .dark ? 0.14 : 0.10))
-                        .frame(width: 240, height: 240)
-                        .blur(radius: 50)
-                        .offset(x: -160, y: 320)
-                }
-                .ignoresSafeArea()
+                Color(.systemGroupedBackground)
+                    .ignoresSafeArea()
             }
     }
 }

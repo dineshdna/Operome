@@ -14,6 +14,22 @@ enum CaseSearchFilter {
         if let urgency = query.urgency, item.urgency != urgency { return false }
         if let hasComplications = query.hasComplications,
            item.hasComplicationFlag != hasComplications { return false }
+        if query.starredOnly && !item.isStarred { return false }
+        if query.pendingPathologyOnly && !CaseMetrics.isPendingPathology(item) { return false }
+        if query.pendingFollowUpOnly && !CaseMetrics.isPendingFollowUp(item) { return false }
+        if let whoGrade = query.whoGrade, item.whoGrade != whoGrade { return false }
+        if let equipment = query.equipment {
+            let used: Bool = switch equipment {
+            case .microscope: item.microscopeUsed
+            case .neuronavigation: item.neuronavigationUsed
+            case .endoscope: item.endoscopeUsed
+            case .neuromonitoring: item.neurophysiologyMonitoring
+            case .fluoroscopy: item.fluoroscopyUsed
+            case .ultrasound: item.ultrasoundUsed
+            case .robot: item.robotAssisted
+            }
+            if !used { return false }
+        }
 
         let text = query.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return true }

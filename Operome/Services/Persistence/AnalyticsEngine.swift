@@ -92,6 +92,72 @@ struct StatisticsSummary: Sendable {
     var complicationBreakdown: [NamedCount] = []
     var complicationBreakdownByCategory: [NamedCount] = []
     var roleBreakdown: [NamedCount] = []
+
+    // Period-over-period (Last 30d vs Prior 30d)
+    var casesLast30DaysDelta: Int = 0
+    var avgDurationDeltaMinutes: Int = 0
+    var independentPctDelta: Double = 0
+
+    // Risk-stratified complication & mortality rates
+    var electiveComplicationRate: Double = 0
+    var emergencyComplicationRate: Double = 0
+    var electiveMortalityRate: Double = 0
+    var emergencyMortalityRate: Double = 0
+    var highComplexityComplicationRate: Double = 0
+
+    // Neuro-oncology & WHO grade breakdown
+    var whoGradeBreakdown: [NamedCount] = []
+    var pendingPathologyCount: Int = 0
+    var topMolecularMarkers: [NamedCount] = []
+
+    // Spinal region & instrumentation summary
+    var spinalRegionBreakdown: [NamedCount] = []
+    var instrumentedSpineCases: Int = 0
+    var nonInstrumentedSpineCases: Int = 0
+
+    // Shunt & CSF diversion statistics
+    var shuntCases: Int = 0
+    var shuntCSFLeakCount: Int = 0
+    var shuntSSICount: Int = 0
+    var topShuntValves: [NamedCount] = []
+
+    // Data completeness & audit readiness
+    var tumorPathologyCompletenessPct: Double = 100
+    var followUpCompletenessPct: Double = 100
+    var learningNotesCompletenessPct: Double = 0
+    var auditReadinessScore: Double = 0
+}
+
+enum AnalyticsTimeWindow: String, CaseIterable, Identifiable, Sendable {
+    case last30Days = "30D"
+    case last90Days = "90D"
+    case thisYear = "Year"
+    case allTime = "All"
+
+    var id: String { rawValue }
+}
+
+struct ConsultantSynergyRow: Identifiable, Hashable, Sendable {
+    var id: String { consultant }
+    var consultant: String
+    var totalCases: Int
+    var autonomousCount: Int
+    var assistedCount: Int
+    var observerCount: Int
+    var averageExposureScore: Double
+
+    var autonomyRate: Double {
+        guard totalCases > 0 else { return 0 }
+        return Double(autonomousCount) / Double(totalCases) * 100
+    }
+}
+
+struct ProcedureLearningPoint: Identifiable, Hashable, Sendable {
+    var id: Int { caseIndex }
+    var caseIndex: Int
+    var durationMinutes: Int
+    var bloodLossML: Int
+    var date: Date
 }
 
 struct AnalyticsSnapshot: Sendable {
@@ -118,6 +184,9 @@ struct AnalyticsSnapshot: Sendable {
     var insightHighlights: [AnalysisInsight] = []
     var exposureQualityTrend: [ChartPoint] = []
     var averageExposureScore: Double = 0
+    var autonomyTrend: [ChartPoint] = []
+    var consultantSynergy: [ConsultantSynergyRow] = []
+    var spinalRegionBreakdown: [NamedCount] = []
 }
 
 struct AnalysisInsight: Identifiable, Hashable, Sendable {
@@ -276,6 +345,85 @@ enum AnalyticsEngine {
         let monthsActive = max(1, Set(cases.map { calendar.component(.year, from: $0.date) * 100 + calendar.component(.month, from: $0.date) }).count)
         summary.averageCasesPerMonth = Double(cases.count) / Double(monthsActive)
 
+        // Period-over-period (Last 30d vs Prior 30d)
+        let last30Start = calendar.date(byAdding: .day, value: -30, to: now) ?? now
+        let prior30Start = calendar.date(byAdding: .day, value: -60, to: now) ?? now
+        let last30Cases = cases.filter { $0.date >= last30Start && $0.date <= now }
+        let prior30Cases = cases.filter { $0.date >= prior30Start && $0.date < last30Start }
+        summary.casesLast30DaysDelta = last30Cases.count - prior30Cases.count
+        if !last30Cases.isEmpty && !prior30Cases.isEmpty {
+            let lastAvgDur = last30Cases.map(\.durationMinutes).reduce(0, +) / last30Cases.count
+            let priorAvgDur = prior30Cases.map(\.durationMinutes).reduce(0, +) / prior30Cases.count
+            summary.avgDurationDeltaMinutes = lastAvgDur - priorAvgDur
+            let lastIndep = percentage(last30Cases.filter(CaseMetrics.isIndependent).count, of: last30Cases.count)
+            let priorIndep = percentage(prior30Cases.filter(CaseMetrics.isIndependent).count, of: prior30Cases.count)
+            summary.independentPctDelta = lastIndep - priorIndep
+        }
+
+        // Risk-stratified complication & mortality rates
+        let electiveList = cases.filter { $0.urgency == .elective }
+        let emergencyList = cases.filter { $0.urgency == .emergency }
+        let highComplexityList = cases.filter { $0.complexityScore >= 4 }
+        summary.electiveComplicationRate = percentage(electiveList.filter(\.hasComplicationFlag).count, of: electiveList.count)
+        summary.emergencyComplicationRate = percentage(emergencyList.filter(\.hasComplicationFlag).count, of: emergencyList.count)
+        summary.electiveMortalityRate = percentage(electiveList.filter { $0.resolvedComplications.contains(.death) }.count, of: electiveList.count)
+        summary.emergencyMortalityRate = percentage(emergencyList.filter { $0.resolvedComplications.contains(.death) }.count, of: emergencyList.count)
+        summary.highComplexityComplicationRate = percentage(highComplexityList.filter(\.hasComplicationFlag).count, of: highComplexityList.count)
+
+        // Neuro-oncology & WHO grade breakdown
+        let tumorList = cases.filter(CaseMetrics.isTumor)
+        summary.whoGradeBreakdown = WHOGrade.allCases
+            .filter { $0 != .notApplicable }
+            .map { grade in
+                NamedCount(name: grade.rawValue, count: cases.filter { $0.whoGrade == grade }.count)
+            }
+            .filter { $0.count > 0 }
+        summary.pendingPathologyCount = cases.filter(CaseMetrics.isPendingPathology).count
+        summary.topMolecularMarkers = Array(
+            countBy(\.molecularDiagnosis, in: cases)
+                .filter { $0.name != "Unknown" && !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                .prefix(5)
+        )
+
+        // Spinal region & instrumentation summary
+        let spineList = cases.filter { $0.specialty == .spine || !$0.spinalLevel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        summary.spinalRegionBreakdown = spinalRegions(from: spineList)
+        summary.instrumentedSpineCases = spineList.filter {
+            !$0.implantsUsed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }.count
+        summary.nonInstrumentedSpineCases = max(0, spineList.count - summary.instrumentedSpineCases)
+
+        // Shunt & CSF diversion statistics
+        let shuntList = cases.filter {
+            !$0.shuntValve.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || $0.procedureName.localizedCaseInsensitiveContains("shunt")
+            || $0.procedureName.localizedCaseInsensitiveContains("EVD")
+            || $0.procedureName.localizedCaseInsensitiveContains("ventriculostomy")
+        }
+        summary.shuntCases = shuntList.count
+        summary.shuntCSFLeakCount = shuntList.filter { $0.resolvedComplications.contains(.csfLeak) }.count
+        summary.shuntSSICount = shuntList.filter { $0.resolvedComplications.contains(.ssi) }.count
+        summary.topShuntValves = Array(
+            countBy(\.shuntValve, in: shuntList)
+                .filter { $0.name != "Unknown" && !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                .prefix(4)
+        )
+
+        // Data completeness & audit readiness
+        let tumorWithPath = tumorList.filter { !CaseMetrics.isPendingPathology($0) }.count
+        summary.tumorPathologyCompletenessPct = tumorList.isEmpty ? 100 : percentage(tumorWithPath, of: tumorList.count)
+        let dueFollowUpCutoff = calendar.date(byAdding: .day, value: -30, to: now) ?? now
+        let eligibleForFollowUp = cases.filter { $0.date <= dueFollowUpCutoff }
+        let completedFollowUp = eligibleForFollowUp.filter(\.hasFollowUp).count
+        summary.followUpCompletenessPct = eligibleForFollowUp.isEmpty ? 100 : percentage(completedFollowUp, of: eligibleForFollowUp.count)
+        let withLearningNotes = cases.filter {
+            !$0.whatILearned.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !$0.technicalPearls.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !$0.mistakesToAvoid.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }.count
+        summary.learningNotesCompletenessPct = percentage(withLearningNotes, of: cases.count)
+        summary.auditReadinessScore = (summary.tumorPathologyCompletenessPct + summary.followUpCompletenessPct + summary.learningNotesCompletenessPct) / 3.0
+
         return summary
     }
 
@@ -311,8 +459,110 @@ enum AnalyticsEngine {
         snapshot.averageExposureScore = cases.isEmpty
             ? 0
             : cases.map(exposureScore(for:)).reduce(0, +) / Double(cases.count)
+        snapshot.autonomyTrend = monthlyAutonomyTrend(cases: cases, months: 12, now: now)
+        snapshot.consultantSynergy = consultantSynergyRows(from: cases)
+        snapshot.spinalRegionBreakdown = spinalRegions(from: cases)
         snapshot.insightHighlights = insights(from: cases, snapshot: snapshot, stats: stats, now: now)
         return snapshot
+    }
+
+    static func filterCases(
+        _ cases: [SurgicalCaseDTO],
+        window: AnalyticsTimeWindow,
+        specialty: Specialty?,
+        now: Date = .now
+    ) -> [SurgicalCaseDTO] {
+        let calendar = Calendar.current
+        let filteredByWindow: [SurgicalCaseDTO] = switch window {
+        case .last30Days:
+            if let start = calendar.date(byAdding: .day, value: -30, to: now) {
+                cases.filter { $0.date >= start }
+            } else { cases }
+        case .last90Days:
+            if let start = calendar.date(byAdding: .day, value: -90, to: now) {
+                cases.filter { $0.date >= start }
+            } else { cases }
+        case .thisYear:
+            if let interval = calendar.dateInterval(of: .year, for: now) {
+                cases.filter { interval.contains($0.date) }
+            } else { cases }
+        case .allTime:
+            cases
+        }
+
+        if let specialty {
+            return filteredByWindow.filter { $0.specialty == specialty }
+        }
+        return filteredByWindow
+    }
+
+    static func procedureLearningCurve(for procedure: String, in cases: [SurgicalCaseDTO]) -> [ProcedureLearningPoint] {
+        let matching = cases
+            .filter { $0.procedureName.caseInsensitiveCompare(procedure) == .orderedSame }
+            .sorted { $0.date < $1.date }
+        return matching.enumerated().map { idx, item in
+            ProcedureLearningPoint(
+                caseIndex: idx + 1,
+                durationMinutes: item.durationMinutes,
+                bloodLossML: item.bloodLossML,
+                date: item.date
+            )
+        }
+    }
+
+    private static func monthlyAutonomyTrend(cases: [SurgicalCaseDTO], months: Int, now: Date) -> [ChartPoint] {
+        let calendar = Calendar.current
+        return (0..<months).reversed().compactMap { offset -> ChartPoint? in
+            guard let date = calendar.date(byAdding: .month, value: -offset, to: now),
+                  let interval = calendar.dateInterval(of: .month, for: date) else { return nil }
+            let monthCases = cases.filter { interval.contains($0.date) }
+            let pct = monthCases.isEmpty ? 0.0 : percentage(monthCases.filter(CaseMetrics.isIndependent).count, of: monthCases.count)
+            return ChartPoint(label: DateFormatting.monthYear.string(from: date), value: pct, date: date)
+        }
+    }
+
+    private static func consultantSynergyRows(from cases: [SurgicalCaseDTO]) -> [ConsultantSynergyRow] {
+        let grouped = Dictionary(grouping: cases.filter { !$0.consultantName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }, by: \.consultantName)
+        return grouped.map { name, items in
+            let autonomous = items.filter { CaseMetrics.isIndependent($0) || $0.role == .underSupervision }.count
+            let assisted = items.filter(CaseMetrics.isAssisted).count
+            let observer = items.filter { $0.role == .observer }.count
+            let avgScore = items.map(exposureScore(for:)).reduce(0, +) / Double(max(1, items.count))
+            return ConsultantSynergyRow(
+                consultant: name,
+                totalCases: items.count,
+                autonomousCount: autonomous,
+                assistedCount: assisted,
+                observerCount: observer,
+                averageExposureScore: avgScore
+            )
+        }
+        .sorted { $0.totalCases > $1.totalCases }
+    }
+
+    private static func spinalRegions(from cases: [SurgicalCaseDTO]) -> [NamedCount] {
+        var counts: [String: Int] = [
+            "CVJ / Occipitocervical": 0,
+            "Cervical": 0,
+            "Thoracic": 0,
+            "Lumbar / Sacral": 0
+        ]
+        for item in cases {
+            let level = item.spinalLevel.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            let proc = item.procedureName.uppercased()
+            let combined = "\(level) \(proc)"
+            if combined.contains("CVJ") || combined.contains("C0") || combined.contains("C1") || combined.contains("ODONTOID") || combined.contains("FORAMEN MAGNUM") {
+                counts["CVJ / Occipitocervical", default: 0] += 1
+            } else if level.contains("C") || proc.contains("CERVICAL") || proc.contains("ACDF") {
+                counts["Cervical", default: 0] += 1
+            } else if level.contains("T") || level.contains("D") || proc.contains("THORACIC") {
+                counts["Thoracic", default: 0] += 1
+            } else if level.contains("L") || level.contains("S") || proc.contains("LUMBAR") || proc.contains("TLIF") || proc.contains("PLIF") || proc.contains("DISCECTOMY") {
+                counts["Lumbar / Sacral", default: 0] += 1
+            }
+        }
+        let order = ["CVJ / Occipitocervical", "Cervical", "Thoracic", "Lumbar / Sacral"]
+        return order.map { NamedCount(name: $0, count: counts[$0] ?? 0) }
     }
 
     static func exposureScore(for dto: SurgicalCaseDTO) -> Double {

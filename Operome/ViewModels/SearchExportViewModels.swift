@@ -14,6 +14,11 @@ final class SearchViewModel {
     var role: SurgicalRole?
     var urgency: CaseUrgency?
     var hasComplications: Bool?
+    var starredOnly = false
+    var pendingPathologyOnly = false
+    var pendingFollowUpOnly = false
+    var whoGrade: WHOGrade?
+    var equipment: EquipmentFilter?
     var results: [SurgicalCaseDTO] = []
 
     private var searchTask: Task<Void, Never>?
@@ -29,7 +34,12 @@ final class SearchViewModel {
             specialty: specialty,
             role: role,
             urgency: urgency,
-            hasComplications: hasComplications
+            hasComplications: hasComplications,
+            starredOnly: starredOnly,
+            pendingPathologyOnly: pendingPathologyOnly,
+            pendingFollowUpOnly: pendingFollowUpOnly,
+            whoGrade: whoGrade,
+            equipment: equipment
         )
     }
 
@@ -43,6 +53,11 @@ final class SearchViewModel {
             || role != nil
             || urgency != nil
             || hasComplications != nil
+            || starredOnly
+            || pendingPathologyOnly
+            || pendingFollowUpOnly
+            || whoGrade != nil
+            || equipment != nil
     }
 
     func clearFilters() {
@@ -55,6 +70,11 @@ final class SearchViewModel {
         role = nil
         urgency = nil
         hasComplications = nil
+        starredOnly = false
+        pendingPathologyOnly = false
+        pendingFollowUpOnly = false
+        whoGrade = nil
+        equipment = nil
     }
 
     func run(using store: AppStore) {
@@ -82,11 +102,22 @@ final class ExportViewModel {
     var role: SurgicalRole?
     var urgency: CaseUrgency?
     var format: ExportFormat = .pdf
+    var preset: AccreditationPreset = .standard
     var includeLearningNotes = true
     var includeOutcomes = true
+    var redactPatientIDs = true
     var isExporting = false
     var exportedURL: URL?
     var errorMessage: String?
+
+    enum AccreditationPreset: String, CaseIterable, Identifiable {
+        case standard = "Standard"
+        case acgme = "ACGME Case Log"
+        case nmcThesis = "NMC / MCh / DNB"
+        case eLogbook = "eLogbook"
+
+        var id: String { rawValue }
+    }
 
     enum ExportFormat: String, CaseIterable, Identifiable {
         case pdf = "PDF"

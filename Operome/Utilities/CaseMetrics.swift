@@ -37,4 +37,15 @@ enum CaseMetrics {
     static func isPrimary(_ item: SurgicalCaseDTO) -> Bool {
         item.role == .primarySurgeon || item.role == .independent
     }
+
+    static func isPendingPathology(_ item: SurgicalCaseDTO) -> Bool {
+        let isBiopsyOrTumor = isTumor(item) || item.procedureName.localizedCaseInsensitiveContains("biopsy")
+        return isBiopsyOrTumor && item.finalPathology.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    static func isPendingFollowUp(_ item: SurgicalCaseDTO, now: Date = .now) -> Bool {
+        guard !item.hasFollowUp else { return false }
+        guard let threshold = Calendar.current.date(byAdding: .day, value: -30, to: now) else { return false }
+        return item.date <= threshold
+    }
 }

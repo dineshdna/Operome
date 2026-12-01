@@ -2,14 +2,18 @@ import Foundation
 
 enum CaseDTOMapper {
     static func dto(from model: SurgicalCase) -> SurgicalCaseDTO {
-        SurgicalCaseDTO(
+        let vaultRecord = PHIVaultService.isEnabled ? PHIVaultService.retrieve(for: model.id) : nil
+        let resolvedUHID = (model.uhid == PHIVaultService.redactedMarker) ? (vaultRecord?.uhid ?? "") : model.uhid
+        let resolvedInitials = (model.patientInitials == PHIVaultService.redactedMarker) ? (vaultRecord?.patientInitials ?? "") : model.patientInitials
+
+        return SurgicalCaseDTO(
             id: model.id,
             date: model.date,
             hospital: model.hospital,
             otNumber: model.otNumber,
             caseNumber: model.caseNumber,
-            uhid: model.uhid,
-            patientInitials: model.patientInitials,
+            uhid: resolvedUHID,
+            patientInitials: resolvedInitials,
             age: model.age,
             sex: model.sex,
             diagnosis: model.diagnosis,
@@ -62,6 +66,10 @@ enum CaseDTOMapper {
             complexityScore: model.complexityScore,
             tags: model.tags,
             learningResources: model.learningResources,
+            icd10Code: model.icd10Code,
+            gradingSummary: model.gradingSummary,
+            attachmentCount: model.attachmentCount,
+            revision: model.revision,
             notes: model.notes,
             createdAt: model.createdAt,
             updatedAt: model.updatedAt
@@ -69,14 +77,18 @@ enum CaseDTOMapper {
     }
 
     static func model(from dto: SurgicalCaseDTO) -> SurgicalCase {
-        SurgicalCase(
+        let useVault = PHIVaultService.isEnabled
+        if useVault {
+            PHIVaultService.store(uhid: dto.uhid, initials: dto.patientInitials, for: dto.id)
+        }
+        return SurgicalCase(
             id: dto.id,
             date: dto.date,
             hospital: dto.hospital,
             otNumber: dto.otNumber,
             caseNumber: dto.caseNumber,
-            uhid: dto.uhid,
-            patientInitials: dto.patientInitials,
+            uhid: useVault ? PHIVaultService.redactedMarker : dto.uhid,
+            patientInitials: useVault ? PHIVaultService.redactedMarker : dto.patientInitials,
             age: dto.age,
             sex: dto.sex,
             diagnosis: dto.diagnosis,
@@ -129,17 +141,25 @@ enum CaseDTOMapper {
             complexityScore: dto.complexityScore,
             tags: dto.tags,
             learningResources: dto.learningResources,
+            icd10Code: dto.icd10Code,
+            gradingSummary: dto.gradingSummary,
+            attachmentCount: dto.attachmentCount,
+            revision: dto.revision,
             notes: dto.notes
         )
     }
 
     static func apply(_ dto: SurgicalCaseDTO, to model: SurgicalCase) {
+        let useVault = PHIVaultService.isEnabled
+        if useVault {
+            PHIVaultService.store(uhid: dto.uhid, initials: dto.patientInitials, for: dto.id)
+        }
         model.date = dto.date
         model.hospital = dto.hospital
         model.otNumber = dto.otNumber
         model.caseNumber = dto.caseNumber
-        model.uhid = dto.uhid
-        model.patientInitials = dto.patientInitials
+        model.uhid = useVault ? PHIVaultService.redactedMarker : dto.uhid
+        model.patientInitials = useVault ? PHIVaultService.redactedMarker : dto.patientInitials
         model.age = dto.age
         model.sex = dto.sex
         model.diagnosis = dto.diagnosis
@@ -192,6 +212,10 @@ enum CaseDTOMapper {
         model.complexityScore = dto.complexityScore
         model.tags = dto.tags
         model.learningResources = dto.learningResources
+        model.icd10Code = dto.icd10Code
+        model.gradingSummary = dto.gradingSummary
+        model.attachmentCount = dto.attachmentCount
+        model.revision = dto.revision + 1
         model.notes = dto.notes
     }
 }

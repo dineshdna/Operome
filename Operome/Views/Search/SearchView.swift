@@ -4,12 +4,16 @@ struct SearchView: View {
     @Environment(AppStore.self) private var store
     @State private var viewModel = SearchViewModel()
     @State private var showFilters = false
+    @State private var isParsingSmartSearch = false
     @FocusState private var searchFocused: Bool
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 searchHeader
+                if viewModel.hasActiveFilters {
+                    activeFilterChips
+                }
 
                 Group {
                     if viewModel.results.isEmpty && viewModel.text.isEmpty && !viewModel.hasActiveFilters {
@@ -22,12 +26,20 @@ struct SearchView: View {
                         )
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
-                        List(viewModel.results) { item in
-                            NavigationLink(value: item.id) {
-                                CaseRowView(item: item)
+                        List {
+                            Section {
+                                ForEach(viewModel.results) { item in
+                                    NavigationLink(value: item.id) {
+                                        CaseRowView(item: item)
+                                    }
+                                    .listRowBackground(Color.clear)
+                                    .listRowSeparator(.hidden)
+                                }
+                            } header: {
+                                Text("\(viewModel.results.count) \(viewModel.results.count == 1 ? "matching case" : "matching cases")")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.secondary)
                             }
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
                         }
                         .listStyle(.plain)
                         .operomeScrollSurface()
@@ -57,11 +69,41 @@ struct SearchView: View {
             .onChange(of: viewModel.role) { _, _ in viewModel.runImmediately(using: store) }
             .onChange(of: viewModel.urgency) { _, _ in viewModel.runImmediately(using: store) }
             .onChange(of: viewModel.hasComplications) { _, _ in viewModel.runImmediately(using: store) }
+            .onChange(of: viewModel.starredOnly) { _, _ in viewModel.runImmediately(using: store) }
+            .onChange(of: viewModel.pendingPathologyOnly) { _, _ in viewModel.runImmediately(using: store) }
+            .onChange(of: viewModel.pendingFollowUpOnly) { _, _ in viewModel.runImmediately(using: store) }
+            .onChange(of: viewModel.whoGrade) { _, _ in viewModel.runImmediately(using: store) }
+            .onChange(of: viewModel.equipment) { _, _ in viewModel.runImmediately(using: store) }
             .onAppear {
                 viewModel.runImmediately(using: store)
             }
         }
         .operomeScreenBackground()
+    }
+
+    private func runSmartSearch() async {
+        let input = viewModel.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !input.isEmpty else { return }
+        isParsingSmartSearch = true
+        defer { isParsingSmartSearch = false }
+
+        do {
+            let parsed = try await OperomeAIAnalyzer.shared.parseSearchQuery(input)
+            viewModel.clearFilters()
+            viewModel.text = parsed.text
+            viewModel.hospital = parsed.hospital ?? ""
+            viewModel.consultant = parsed.consultant ?? ""
+            viewModel.specialty = parsed.specialty
+            viewModel.role = parsed.role
+            viewModel.urgency = parsed.urgency
+            viewModel.hasComplications = parsed.hasComplications
+            viewModel.runImmediately(using: store)
+            searchFocused = false
+            Haptics.success()
+        } catch {
+            // Fall back to standard keyword search if AI parsing fails
+            viewModel.runImmediately(using: store)
+        }
     }
 
     private var searchHeader: some View {
@@ -74,6 +116,25 @@ struct SearchView: View {
                 searchFocused = false
             }
             .focused($searchFocused)
+
+            Button {
+                Task { await runSmartSearch() }
+            } label: {
+                Group {
+                    if isParsingSmartSearch {
+                        ProgressView()
+                    } else {
+                        Image(systemName: "sparkles")
+                            .font(.title3)
+                            .foregroundStyle(OperomeTheme.accent)
+                    }
+                }
+                .frame(width: 44, height: 44)
+                .background(.ultraThinMaterial, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(isParsingSmartSearch || viewModel.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .accessibilityLabel("Smart AI Filter")
 
             Button {
                 showFilters = true
@@ -90,6 +151,75 @@ struct SearchView: View {
         .padding(.horizontal, OperomeTheme.screenPadding)
         .padding(.top, 8)
         .padding(.bottom, 10)
+    }
+
+    private var activeFilterChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                if let specialty = viewModel.specialty {
+                    filterChip(specialty.rawValue) { viewModel.specialty = nil }
+                }
+                if let role = viewModel.role {
+                    filterChip(role.rawValue) { viewModel.role = nil }
+                }
+                if let urgency = viewModel.urgency {
+                    filterChip(urgency.rawValue) { viewModel.urgency = nil }
+                }
+                if let hasComplications = viewModel.hasComplications {
+                    filterChip(hasComplications ? "Complications: Yes" : "Complications: No") { viewModel.hasComplications = nil }
+                }
+                if viewModel.starredOnly {
+                    filterChip("Starred") { viewModel.starredOnly = false }
+                }
+                if viewModel.pendingPathologyOnly {
+                    filterChip("Pending Pathology") { viewModel.pendingPathologyOnly = false }
+                }
+                if viewModel.pendingFollowUpOnly {
+                    filterChip("Follow-Up Due") { viewModel.pendingFollowUpOnly = false }
+                }
+                if let whoGrade = viewModel.whoGrade {
+                    filterChip("WHO \(whoGrade.rawValue)") { viewModel.whoGrade = nil }
+                }
+                if let equipment = viewModel.equipment {
+                    filterChip(equipment.rawValue) { viewModel.equipment = nil }
+                }
+                if !viewModel.consultant.isEmpty {
+                    filterChip("Dr: \(viewModel.consultant)") { viewModel.consultant = "" }
+                }
+                if !viewModel.hospital.isEmpty {
+                    filterChip(viewModel.hospital) { viewModel.hospital = "" }
+                }
+                if viewModel.dateFrom != nil || viewModel.dateTo != nil {
+                    filterChip("Date Range") {
+                        viewModel.dateFrom = nil
+                        viewModel.dateTo = nil
+                    }
+                }
+                Button("Clear All") {
+                    viewModel.clearFilters()
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(OperomeTheme.danger)
+            }
+            .padding(.horizontal, OperomeTheme.screenPadding)
+            .padding(.bottom, 8)
+        }
+    }
+
+    private func filterChip(_ title: String, onRemove: @escaping () -> Void) -> some View {
+        Button(action: onRemove) {
+            HStack(spacing: 4) {
+                Text(title)
+                Image(systemName: "xmark")
+                    .font(.caption2.weight(.bold))
+            }
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(OperomeTheme.accent.opacity(0.15), in: Capsule())
+            .foregroundStyle(OperomeTheme.accent)
+        }
+        .buttonStyle(.plain)
     }
 
     private var suggestionState: some View {
@@ -178,6 +308,20 @@ struct FilterSheet: View {
                         Text("Yes").tag(Optional(true))
                         Text("No").tag(Optional(false))
                     }
+                    Picker("WHO Grade", selection: $viewModel.whoGrade) {
+                        Text("Any").tag(WHOGrade?.none)
+                        ForEach(WHOGrade.allCases) { Text($0.rawValue).tag(Optional($0)) }
+                    }
+                    Picker("Equipment", selection: $viewModel.equipment) {
+                        Text("Any").tag(EquipmentFilter?.none)
+                        ForEach(EquipmentFilter.allCases) { Text($0.rawValue).tag(Optional($0)) }
+                    }
+                }
+
+                Section("Status") {
+                    Toggle("Starred only", isOn: $viewModel.starredOnly)
+                    Toggle("Pending pathology", isOn: $viewModel.pendingPathologyOnly)
+                    Toggle("Follow-up due (30+ days)", isOn: $viewModel.pendingFollowUpOnly)
                 }
             }
             .navigationTitle("Filters")

@@ -6,6 +6,9 @@ struct ExportView: View {
     @State private var shareURL: URL?
     @State private var showShare = false
     @State private var showAdvancedFilters = false
+    @State private var executiveSummary: String?
+    @State private var isGeneratingSummary = false
+    @State private var summaryError: String?
 
     private var filteredCount: Int {
         viewModel.filteredCount(from: store.cases)
@@ -15,6 +18,7 @@ struct ExportView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 summaryCard
+                aiExecutiveSummaryCard
                 rangeSection
                 formatSection
                 contentSection
@@ -79,6 +83,70 @@ struct ExportView: View {
         }
     }
 
+    private var aiExecutiveSummaryCard: some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionHeader(
+                    title: "AI Executive Summary",
+                    subtitle: "Optional cover paragraph for your exported portfolio",
+                    systemImage: "sparkles"
+                )
+
+                HStack(spacing: 10) {
+                    Button {
+                        Task { await generateExecutiveSummary() }
+                    } label: {
+                        Label(executiveSummary == nil ? "Draft Summary" : "Regenerate", systemImage: "sparkles")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(OperomeTheme.accent)
+                    .disabled(isGeneratingSummary || filteredCount == 0)
+
+                    if let executiveSummary {
+                        Button {
+                            UIPasteboard.general.string = executiveSummary
+                            Haptics.success()
+                        } label: {
+                            Label("Copy", systemImage: "doc.on.doc")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+
+                if isGeneratingSummary {
+                    ProgressView("Drafting executive summary…")
+                        .font(.subheadline)
+                } else if let summaryError {
+                    Text(summaryError)
+                        .font(.caption)
+                        .foregroundStyle(OperomeTheme.danger)
+                } else if let executiveSummary {
+                    Text(executiveSummary)
+                        .font(.subheadline)
+                        .textSelection(.enabled)
+                }
+            }
+        }
+    }
+
+    private func generateExecutiveSummary() async {
+        isGeneratingSummary = true
+        summaryError = nil
+        defer { isGeneratingSummary = false }
+        do {
+            let filtered = viewModel.filteredCases(from: store.cases)
+            executiveSummary = try await OperomeAIAnalyzer.shared.generatePortfolioExecutiveSummary(
+                cases: filtered,
+                rangeSummary: viewModel.rangeSummary
+            )
+            Haptics.success()
+        } catch {
+            summaryError = error.localizedDescription
+        }
+    }
+
     private var rangeSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: "Date Range", systemImage: "calendar")
@@ -111,6 +179,12 @@ struct ExportView: View {
     private var formatSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: "Format", subtitle: "Pick how you want to share the logbook", systemImage: "doc")
+            Picker("Accreditation Template", selection: $viewModel.preset) {
+                ForEach(ExportViewModel.AccreditationPreset.allCases) { preset in
+                    Text(preset.rawValue).tag(preset)
+                }
+            }
+            .pickerStyle(.menu)
             VStack(spacing: 10) {
                 ForEach(ExportViewModel.ExportFormat.allCases) { format in
                     ExportFormatOption(
@@ -131,6 +205,7 @@ struct ExportView: View {
                 SectionHeader(title: "Include in Export", systemImage: "text.append")
                 Toggle("Learning notes", isOn: $viewModel.includeLearningNotes)
                 Toggle("Outcomes & complications", isOn: $viewModel.includeOutcomes)
+                Toggle("Redact patient IDs (UHID / Initials)", isOn: $viewModel.redactPatientIDs)
             }
         }
     }
@@ -247,19 +322,25 @@ struct ExportView: View {
                     cases: cases,
                     residentName: store.preferences.pdfSubtitle,
                     includeLearning: viewModel.includeLearningNotes,
-                    includeOutcomes: viewModel.includeOutcomes
+                    includeOutcomes: viewModel.includeOutcomes,
+                    redactPatientIDs: viewModel.redactPatientIDs,
+                    preset: viewModel.preset
                 )
             case .csv:
                 url = try await ExportService.exportCSV(
                     cases: cases,
                     includeLearning: viewModel.includeLearningNotes,
-                    includeOutcomes: viewModel.includeOutcomes
+                    includeOutcomes: viewModel.includeOutcomes,
+                    redactPatientIDs: viewModel.redactPatientIDs,
+                    preset: viewModel.preset
                 )
             case .excel:
                 url = try await ExportService.exportExcelCompatible(
                     cases: cases,
                     includeLearning: viewModel.includeLearningNotes,
-                    includeOutcomes: viewModel.includeOutcomes
+                    includeOutcomes: viewModel.includeOutcomes,
+                    redactPatientIDs: viewModel.redactPatientIDs,
+                    preset: viewModel.preset
                 )
             }
             shareURL = url
@@ -323,6 +404,9 @@ struct ShareSheet: UIViewControllerRepresentable {
 
 struct PortfolioView: View {
     @Environment(AppStore.self) private var store
+    @State private var portfolioPDFURL: URL?
+    @State private var showPortfolioShare = false
+    @State private var isExportingPortfolio = false
 
     var body: some View {
         ScrollView {
@@ -340,13 +424,23 @@ struct PortfolioView: View {
                 roleSummaryCard
                 consultantSignatureCard
 
-                NavigationLink {
-                    ExportView()
+                Button {
+                    Task { await exportPortfolio() }
                 } label: {
-                    Label("Export printable logbook", systemImage: "square.and.arrow.up")
+                    Label(isExportingPortfolio ? "Generating Portfolio PDF…" : "Export Portfolio PDF (with Signatures)", systemImage: "doc.richtext")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(OperomeTheme.accent)
+                .disabled(isExportingPortfolio || store.cases.isEmpty)
+
+                NavigationLink {
+                    ExportView()
+                } label: {
+                    Label("Export Case-by-Case Logbook", systemImage: "square.and.arrow.up")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
                 .tint(OperomeTheme.accent)
             }
             .padding(.horizontal, OperomeTheme.screenPadding)
@@ -358,6 +452,26 @@ struct PortfolioView: View {
         .navigationTitle("Portfolio")
         .navigationBarTitleDisplayMode(.large)
         .operomeScreenBackground()
+        .sheet(isPresented: $showPortfolioShare) {
+            if let portfolioPDFURL {
+                ShareSheet(items: [portfolioPDFURL])
+            }
+        }
+    }
+
+    private func exportPortfolio() async {
+        isExportingPortfolio = true
+        defer { isExportingPortfolio = false }
+        if let url = try? await ExportService.exportPortfolioPDF(
+            cases: store.cases,
+            metrics: store.dashboardMetrics,
+            consultants: store.analytics.byConsultant,
+            residentName: store.preferences.pdfSubtitle
+        ) {
+            portfolioPDFURL = url
+            showPortfolioShare = true
+            Haptics.success()
+        }
     }
 
     private var procedureCountsCard: some View {

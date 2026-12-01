@@ -2,20 +2,32 @@ import SwiftUI
 
 struct StatisticsView: View {
     @Environment(AppStore.self) private var store
+    @State private var aiDigest: String?
+    @State private var isGeneratingDigest = false
+    @State private var digestError: String?
 
     var body: some View {
         let stats = store.statistics
         ScrollView {
             VStack(spacing: 12) {
+                if store.preferences.aiEnabled {
+                    aiDigestSection(stats)
+                }
                 overviewSection(stats)
+                periodComparisonSection(stats)
                 exposureSection(stats)
                 volumeSection(stats)
                 specialtySection(stats)
+                neuroOncologySection(stats)
+                spinalInstrumentationSection(stats)
+                shuntDiversionSection(stats)
+                auditReadinessSection(stats)
                 recordsSection(stats)
                 pathologySection(stats)
                 technologySection(stats)
                 rankedSection(stats)
                 outcomeSection(stats)
+                riskStratifiedSection(stats)
                 complicationsSection(stats)
             }
             .padding(.horizontal, OperomeTheme.screenPadding)
@@ -96,7 +108,7 @@ struct StatisticsView: View {
 
     private func recordsSection(_ stats: StatisticsSummary) -> some View {
         VStack(spacing: 12) {
-            statsCard("Most Frequent Surgery", stats.mostFrequentSurgery, "scalpel")
+            statsCard("Most Frequent Surgery", stats.mostFrequentSurgery, "cross.case.fill")
             statsCard("Most Frequent Diagnosis", stats.mostFrequentDiagnosis, "stethoscope")
             statsCard("Most Common Consultant", stats.mostCommonConsultant, "person.crop.circle")
             statsCard("Most Common Hospital", stats.mostCommonHospital, "building.2")
@@ -222,6 +234,216 @@ struct StatisticsView: View {
                 }
             }
         }
+    }
+
+    private func aiDigestSection(_ stats: StatisticsSummary) -> some View {
+        let availability = OperomeAIAnalyzer.shared.availability()
+        return GlassCard {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    SectionHeader(
+                        title: "AI Statistics Digest",
+                        subtitle: "On-device clinical & audit summary",
+                        systemImage: "sparkles"
+                    )
+                    Spacer()
+                    if availability.isAvailable {
+                        Button {
+                            Task { await loadDigest(stats) }
+                        } label: {
+                            Text(aiDigest == nil ? "Summarize" : "Refresh")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(OperomeTheme.accent)
+                        .disabled(isGeneratingDigest || store.cases.isEmpty)
+                    }
+                }
+
+                if !availability.isAvailable {
+                    Text(availability.statusMessage)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else if isGeneratingDigest {
+                    ProgressView("Summarizing statistics…")
+                        .font(.caption)
+                } else if let digestError {
+                    Text(digestError)
+                        .font(.caption)
+                        .foregroundStyle(OperomeTheme.danger)
+                } else if let aiDigest {
+                    Text(aiDigest)
+                        .font(.subheadline)
+                } else {
+                    Text("Tap Summarize for an on-device synthesis of your trends, risk-stratified rates, and audit readiness.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func loadDigest(_ stats: StatisticsSummary) async {
+        isGeneratingDigest = true
+        digestError = nil
+        defer { isGeneratingDigest = false }
+        do {
+            aiDigest = try await OperomeAIAnalyzer.shared.generateStatisticsDigest(statistics: stats)
+            Haptics.success()
+        } catch {
+            digestError = error.localizedDescription
+        }
+    }
+
+    private func periodComparisonSection(_ stats: StatisticsSummary) -> some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionHeader(
+                    title: "30-Day Momentum",
+                    subtitle: "Last 30 days vs prior 30 days",
+                    systemImage: "arrow.up.right.circle"
+                )
+                HStack(spacing: OperomeTheme.gridSpacing) {
+                    StatPill(
+                        title: "Volume Delta",
+                        value: signedInt(stats.casesLast30DaysDelta),
+                        tint: stats.casesLast30DaysDelta >= 0 ? .teal : OperomeTheme.danger
+                    )
+                    StatPill(
+                        title: "Duration Delta",
+                        value: "\(signedInt(stats.avgDurationDeltaMinutes))m",
+                        tint: stats.avgDurationDeltaMinutes <= 0 ? .teal : .orange
+                    )
+                    StatPill(
+                        title: "Autonomy Delta",
+                        value: String(format: "%+.0f%%", stats.independentPctDelta),
+                        tint: stats.independentPctDelta >= 0 ? OperomeTheme.accent : .orange
+                    )
+                }
+            }
+        }
+    }
+
+    private func neuroOncologySection(_ stats: StatisticsSummary) -> some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionHeader(
+                    title: "Neuro-Oncology & WHO Grade",
+                    subtitle: "Pathology & molecular profile",
+                    systemImage: "cross.vial"
+                )
+                HStack(spacing: OperomeTheme.gridSpacing) {
+                    StatPill(title: "Tumor Cases", value: "\(stats.tumorCases)", tint: Specialty.neuroOncology.tint)
+                    StatPill(title: "Pending Path", value: "\(stats.pendingPathologyCount)", tint: stats.pendingPathologyCount > 0 ? .orange : .teal)
+                }
+                if !stats.whoGradeBreakdown.isEmpty {
+                    ForEach(stats.whoGradeBreakdown) { item in
+                        HStack {
+                            Text(item.name)
+                                .font(.subheadline)
+                            Spacer()
+                            Text("\(item.count)")
+                                .fontWeight(.semibold)
+                                .foregroundStyle(OperomeTheme.accent)
+                        }
+                    }
+                }
+                if !stats.topMolecularMarkers.isEmpty {
+                    Divider()
+                    Text("Top Molecular Markers: \(stats.topMolecularMarkers.map { "\($0.name) (\($0.count))" }.joined(separator: ", "))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func spinalInstrumentationSection(_ stats: StatisticsSummary) -> some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionHeader(
+                    title: "Spinal Region & Instrumentation",
+                    subtitle: "Regional distribution & hardware",
+                    systemImage: "figure.stand"
+                )
+                HStack(spacing: OperomeTheme.gridSpacing) {
+                    StatPill(title: "Instrumented", value: "\(stats.instrumentedSpineCases)", tint: OperomeTheme.accent)
+                    StatPill(title: "Non-Instrumented", value: "\(stats.nonInstrumentedSpineCases)", tint: .teal)
+                }
+                ForEach(stats.spinalRegionBreakdown) { item in
+                    HStack {
+                        Text(item.name)
+                            .font(.subheadline)
+                        Spacer()
+                        Text("\(item.count)")
+                            .fontWeight(.semibold)
+                            .foregroundStyle(Specialty.spine.tint)
+                    }
+                }
+            }
+        }
+    }
+
+    private func shuntDiversionSection(_ stats: StatisticsSummary) -> some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionHeader(
+                    title: "Shunt & CSF Diversion",
+                    subtitle: "Valves, EVDs & infection/leak tracking",
+                    systemImage: "drop.triangle"
+                )
+                HStack(spacing: OperomeTheme.gridSpacing) {
+                    StatPill(title: "Shunt / EVD", value: "\(stats.shuntCases)", tint: OperomeTheme.accent)
+                    StatPill(title: "CSF Leak", value: "\(stats.shuntCSFLeakCount)", tint: stats.shuntCSFLeakCount > 0 ? OperomeTheme.danger : .teal)
+                    StatPill(title: "SSI", value: "\(stats.shuntSSICount)", tint: stats.shuntSSICount > 0 ? OperomeTheme.danger : .teal)
+                }
+                if !stats.topShuntValves.isEmpty {
+                    Text("Valves: \(stats.topShuntValves.map { "\($0.name) (\($0.count))" }.joined(separator: ", "))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func auditReadinessSection(_ stats: StatisticsSummary) -> some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 8) {
+                SectionHeader(
+                    title: "Data Completeness & Audit Readiness",
+                    subtitle: String(format: "Overall readiness: %.0f%%", stats.auditReadinessScore),
+                    systemImage: "checkmark.seal"
+                )
+                ProgressStatRow(title: "Tumor Pathology Logged", value: stats.tumorPathologyCompletenessPct, tint: .teal, stripeIndex: 0, compact: true)
+                ProgressStatRow(title: "30d+ Follow-Up Recorded", value: stats.followUpCompletenessPct, tint: OperomeTheme.accent, stripeIndex: 1, compact: true)
+                ProgressStatRow(title: "Learning Pearls Recorded", value: stats.learningNotesCompletenessPct, tint: .purple, stripeIndex: 2, compact: true)
+            }
+        }
+    }
+
+    private func riskStratifiedSection(_ stats: StatisticsSummary) -> some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionHeader(
+                    title: "Risk-Stratified Safety Rates",
+                    subtitle: "Elective vs Emergency & High-Complexity (Score ≥ 4)",
+                    systemImage: "shield.lefthalf.filled"
+                )
+                HStack(spacing: OperomeTheme.gridSpacing) {
+                    StatPill(title: "Elective Comp", value: NumberFormatting.percent(stats.electiveComplicationRate), tint: .teal)
+                    StatPill(title: "Emergency Comp", value: NumberFormatting.percent(stats.emergencyComplicationRate), tint: OperomeTheme.danger)
+                    StatPill(title: "High-Comp Risk", value: NumberFormatting.percent(stats.highComplexityComplicationRate), tint: .orange)
+                }
+                HStack(spacing: OperomeTheme.gridSpacing) {
+                    StatPill(title: "Elective Mort", value: NumberFormatting.percent(stats.electiveMortalityRate), tint: .secondary)
+                    StatPill(title: "Emergency Mort", value: NumberFormatting.percent(stats.emergencyMortalityRate), tint: .red)
+                }
+            }
+        }
+    }
+
+    private func signedInt(_ value: Int) -> String {
+        value > 0 ? "+\(value)" : "\(value)"
     }
 
     private func countLabel(_ items: [NamedCount], _ name: String) -> String {
